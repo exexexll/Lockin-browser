@@ -1,0 +1,7 @@
+# Lockin Browser - robots.txt
+User-agent: *
+Allow: /
+
+# Sitemap
+Sitemap: https://lockinbrowser.com/sitemap.xml
+

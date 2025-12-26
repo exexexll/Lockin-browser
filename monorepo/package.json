@@ -1,0 +1,36 @@
+{
+  "name": "lockin-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean && rm -rf node_modules",
+    "backend:dev": "pnpm --filter @lockin/backend dev",
+    "mobile:dev": "pnpm --filter @lockin/mobile start",
+    "shared:build": "pnpm --filter @lockin/shared build",
+    "api-client:build": "pnpm --filter @lockin/api-client build",
+    "sync-engine:build": "pnpm --filter @lockin/sync-engine build"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "@babel/plugin-proposal-class-properties": "npm:@babel/plugin-transform-class-properties@^7.26.0",
+      "@babel/plugin-proposal-nullish-coalescing-operator": "npm:@babel/plugin-transform-nullish-coalescing-operator@^7.26.0",
+      "@babel/plugin-proposal-optional-chaining": "npm:@babel/plugin-transform-optional-chaining@^7.26.0",
+      "@xmldom/xmldom": "^0.8.10"
+    },
+    "peerDependencyRules": {
+      "ignoreMissing": ["@esbuild-kit/*"],
+      "allowAny": ["glob", "rimraf", "inflight", "react", "react-native"]
+    }
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}

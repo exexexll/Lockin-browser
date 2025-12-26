@@ -1,0 +1,665 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --lockin-primary: #0a0a0f;
+  --lockin-secondary: #16161d;
+  --lockin-surface: #1e1e28;
+  --lockin-glass: rgba(255, 255, 255, 0.03);
+  --lockin-accent: #6366f1;
+  --lockin-accent-rgb: 99, 102, 241;
+  --lockin-accent-hover: #818cf8;
+  --lockin-border: rgba(255, 255, 255, 0.08);
+  --lockin-text: #f8fafc;
+  --lockin-text-muted: #94a3b8;
+  --lockin-success: #22c55e;
+  --lockin-warning: #f59e0b;
+  --lockin-danger: #ef4444;
+  --translucent-color: rgba(99, 102, 241, 0.15);
+  
+  /* Animation timing - balanced for smoothness */
+  --transition-fast: 120ms;
+  --transition-normal: 180ms;
+  --transition-slow: 280ms;
+  --ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: transparent;
+  color: var(--lockin-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Performance: Force GPU layer for root */
+  transform: translateZ(0);
+  contain: layout style;
+}
+
+/* ============= CRITICAL PERFORMANCE OPTIMIZATIONS ============= */
+
+/* Pause animations when page not visible (saves CPU) */
+.paused-animations *,
+html:not(:focus-within) * {
+  animation-play-state: paused !important;
+}
+
+/* Disable ALL animations and transitions system-wide for max performance */
+.perf-mode-extreme * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Force GPU compositing on animated elements */
+.gpu {
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* CSS containment for layout stability - critical for CPU reduction */
+.contain-strict { contain: strict; }
+.contain-layout { contain: layout style; }
+.contain-paint { contain: paint; }
+
+/* Reduce repaints by containing layout */
+.tab-bar-container,
+.sidebar-container,
+.welcome-screen {
+  contain: layout style paint;
+}
+
+/* Reduce motion preference - respect system setting */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Disable expensive effects on low-power mode */
+@media (prefers-reduced-motion: reduce), (hover: none) {
+  .glass, .glass-heavy {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(10, 10, 15, 0.95) !important;
+  }
+}
+
+#root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  contain: layout style;
+}
+
+/* Custom scrollbar - simplified for performance */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Hide scrollbar */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* ============= GLASS EFFECTS - OPTIMIZED ============= */
+/* Reduced blur from 20px to 6px for 3x better performance */
+.glass {
+  background: rgba(20, 20, 30, 0.85);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid var(--lockin-border);
+  transform: translateZ(0);
+}
+
+.glass-heavy {
+  background: rgba(10, 10, 15, 0.95);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--lockin-border);
+  transform: translateZ(0);
+}
+
+/* No blur version for extreme performance mode */
+.glass-solid {
+  background: rgba(20, 20, 30, 0.98);
+  border: 1px solid var(--lockin-border);
+}
+
+/* Translucent frame - simplified */
+.translucent-frame {
+  background: linear-gradient(
+    135deg,
+    var(--translucent-color) 0%,
+    rgba(0, 0, 0, 0.7) 50%,
+    var(--translucent-color) 100%
+  );
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transform: translateZ(0);
+}
+
+/* Sidebar - optimized */
+.sidebar-gradient {
+  background: rgba(10, 10, 15, 0.98);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transform: translateZ(0);
+  contain: layout style;
+}
+
+/* Smooth interactive elements - apply to buttons and clickables */
+button, a, [role="button"] {
+  transition: background-color var(--transition-fast) var(--ease-smooth),
+              transform var(--transition-fast) var(--ease-smooth),
+              opacity var(--transition-fast) var(--ease-smooth),
+              box-shadow var(--transition-fast) var(--ease-smooth);
+}
+
+button:active, a:active, [role="button"]:active {
+  transform: scale(0.98);
+}
+
+/* ============= CSS ANIMATIONS (smooth but efficient) ============= */
+
+/* Smooth fade in */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fadeIn 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Smooth fade in with scale - elegant entrance */
+@keyframes fadeInScale {
+  from { 
+    opacity: 0; 
+    transform: scale(0.95) translateZ(0);
+  }
+  to { 
+    opacity: 1; 
+    transform: scale(1) translateZ(0);
+  }
+}
+
+.animate-fade-in-scale {
+  animation: fadeInScale 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateZ(0);
+}
+
+/* Context menu - snappy but smooth */
+.context-menu {
+  animation: fadeInScale 150ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateZ(0);
+  contain: layout style;
+}
+
+/* Slide in from bottom - smooth entrance */
+@keyframes slideUp {
+  from { 
+    opacity: 0; 
+    transform: translateY(12px) translateZ(0);
+  }
+  to { 
+    opacity: 1; 
+    transform: translateY(0) translateZ(0);
+  }
+}
+
+.animate-slide-up {
+  animation: slideUp 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateZ(0);
+}
+
+/* Slide in from left (for sidebar content) */
+@keyframes slideRight {
+  from { 
+    opacity: 0; 
+    transform: translateX(-12px) translateZ(0);
+  }
+  to { 
+    opacity: 1; 
+    transform: translateX(0) translateZ(0);
+  }
+}
+
+.animate-slide-right {
+  animation: slideRight 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  transform: translateZ(0);
+}
+
+/* Tab enter animation - bouncy feel */
+@keyframes tabEnter {
+  from { 
+    opacity: 0; 
+    transform: scale(0.92) translateZ(0);
+  }
+  to { 
+    opacity: 1; 
+    transform: scale(1) translateZ(0);
+  }
+}
+
+.animate-tab-enter {
+  animation: tabEnter 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateZ(0);
+}
+
+/* Focus pulse - simplified */
+@keyframes focusPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+  50% { box-shadow: 0 0 15px 2px rgba(34, 197, 94, 0.2); }
+}
+
+.focus-active {
+  animation: focusPulse 2s ease-in-out infinite;
+}
+
+/* Loading spinner */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-spinner {
+  animation: spin 0.8s linear infinite;
+}
+
+/* ============= TRANSITIONS ============= */
+/* Use CSS transitions instead of JS animations for better performance */
+
+.transition-fast {
+  transition: all var(--transition-fast) ease-out;
+}
+
+.transition-normal {
+  transition: all var(--transition-normal) ease-out;
+}
+
+.transition-colors-fast {
+  transition: background-color var(--transition-fast) ease-out, 
+              color var(--transition-fast) ease-out,
+              border-color var(--transition-fast) ease-out;
+}
+
+.transition-opacity-fast {
+  transition: opacity var(--transition-fast) ease-out;
+}
+
+.transition-transform-fast {
+  transition: transform var(--transition-fast) ease-out;
+}
+
+/* ============= INPUT STYLES ============= */
+input, textarea {
+  font-family: inherit;
+}
+
+input:focus, textarea:focus, button:focus {
+  outline: none;
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--lockin-text-muted);
+  opacity: 0.6;
+}
+
+/* ============= BUTTON STYLES ============= */
+.btn {
+  @apply px-4 py-2 rounded-lg font-medium flex items-center gap-2;
+  transition: background-color var(--transition-fast) ease-out,
+              transform var(--transition-fast) ease-out;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  @apply bg-indigo-500 hover:bg-indigo-600 text-white;
+}
+
+.btn-ghost {
+  @apply bg-transparent hover:bg-white/5 text-white/80 hover:text-white;
+}
+
+.btn-danger {
+  @apply bg-red-500/20 hover:bg-red-500/30 text-red-400;
+}
+
+/* ============= TOOLTIP ============= */
+.tooltip {
+  @apply absolute z-50 px-2 py-1 text-xs rounded bg-black/90 text-white whitespace-nowrap;
+  @apply opacity-0 invisible;
+  transition: opacity var(--transition-fast) ease-out, visibility var(--transition-fast) ease-out;
+}
+
+.has-tooltip:hover .tooltip {
+  @apply opacity-100 visible;
+}
+
+/* ============= LAYOUT UTILITIES ============= */
+
+/* Gradient text */
+.gradient-text {
+  background: linear-gradient(135deg, #818cf8 0%, #c084fc 50%, #f472b6 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Session card - simplified hover */
+.session-card {
+  transition: background-color var(--transition-fast) ease-out,
+              transform var(--transition-fast) ease-out;
+}
+
+.session-card:hover {
+  @apply bg-white/5;
+  transform: translateX(4px);
+}
+
+/* Traffic lights padding (macOS) - not needed with frame:false */
+.traffic-light-padding {
+  padding-left: 78px;
+}
+
+/* Drag region for window */
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ============= GLOW EFFECTS - SIMPLIFIED ============= */
+.glow-indigo { box-shadow: 0 0 20px rgba(99, 102, 241, 0.25); }
+.glow-green { box-shadow: 0 0 20px rgba(34, 197, 94, 0.25); }
+.glow-amber { box-shadow: 0 0 20px rgba(245, 158, 11, 0.25); }
+.glow-red { box-shadow: 0 0 20px rgba(239, 68, 68, 0.25); }
+
+/* ============= COMPONENT OPTIMIZATIONS ============= */
+
+/* Tab bar - high priority for smooth scrolling */
+.tab-bar-container {
+  contain: layout style;
+  will-change: scroll-position;
+  transform: translateZ(0);
+}
+
+/* Sidebar - optimized width transition */
+.sidebar-container {
+  contain: layout style paint;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  /* Use will-change sparingly - only during transition */
+  transition: width 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  background: rgba(10, 10, 15, 0.98);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.3);
+}
+
+/* Apply will-change only when actively transitioning */
+.sidebar-container:active,
+.sidebar-container.transitioning {
+  will-change: width;
+}
+
+/* Modal backdrop - smooth fade */
+.modal-backdrop {
+  contain: strict;
+  background: rgba(0, 0, 0, 0.5);
+  animation: fadeIn 200ms var(--ease-smooth);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.modal-content {
+  contain: layout style;
+  transform: translateZ(0);
+  animation: modalEnter 250ms var(--ease-out-back);
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px) translateZ(0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0) translateZ(0);
+}
+}
+
+/* ============= PERFORMANCE MODE CLASSES ============= */
+
+/* Reduced motion - disables all non-essential animations */
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+}
+
+/* Keep loading spinners visible */
+.reduced-motion .loading-spinner {
+  animation-duration: 0.8s !important;
+}
+
+/* Reduced blur - removes expensive blur effects */
+.reduced-blur .glass,
+.reduced-blur .glass-heavy,
+.reduced-blur .translucent-frame,
+.reduced-blur .sidebar-gradient {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.reduced-blur .glass {
+  background: rgba(20, 20, 30, 0.98) !important;
+}
+
+.reduced-blur .glass-heavy {
+  background: rgba(10, 10, 15, 0.99) !important;
+}
+
+/* Also disable inline backdrop-blur classes */
+.reduced-blur [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Reduced shadows */
+.reduced-effects [class*="shadow-"],
+.reduced-effects .glow-indigo,
+.reduced-effects .glow-green,
+.reduced-effects .glow-amber,
+.reduced-effects .glow-red {
+  box-shadow: none !important;
+}
+
+.reduced-effects [class*="drop-shadow"] {
+  filter: none !important;
+}
+
+/* ============= SMOOTH TOGGLE SWITCH ============= */
+/* CSS-only toggle switch to replace framer-motion switches */
+.toggle-switch {
+  width: 48px;
+  height: 24px;
+  border-radius: 9999px;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 180ms ease-out;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.toggle-switch.active {
+  background-color: #6366f1;
+}
+
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateX(0);
+}
+
+.toggle-switch.active::after {
+  transform: translateX(24px);
+}
+
+/* ============= CSS MODAL ANIMATIONS ============= */
+/* Replaces framer-motion AnimatePresence for modals */
+.modal-enter {
+  opacity: 0;
+  transform: scale(0.95) translateY(8px);
+}
+
+.modal-enter-active {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition: opacity 200ms ease-out, transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.modal-exit {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+.modal-exit-active {
+  opacity: 0;
+  transform: scale(0.95) translateY(8px);
+  transition: opacity 150ms ease-in, transform 150ms ease-in;
+}
+
+/* ============= CSS LIST ITEM ANIMATIONS ============= */
+/* For animated lists without framer-motion */
+.list-item-enter {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+.list-item-enter-active {
+    opacity: 1;
+    transform: translateX(0);
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+
+/* Staggered delays for list items */
+.list-item-enter-active:nth-child(1) { transition-delay: 0ms; }
+.list-item-enter-active:nth-child(2) { transition-delay: 30ms; }
+.list-item-enter-active:nth-child(3) { transition-delay: 60ms; }
+.list-item-enter-active:nth-child(4) { transition-delay: 90ms; }
+.list-item-enter-active:nth-child(5) { transition-delay: 120ms; }
+
+/* ============= OPTIMIZED HOVER STATES ============= */
+/* Use transform instead of changing colors for smoother hovers */
+.hover-lift {
+  transition: transform 150ms ease-out;
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+}
+
+.hover-scale {
+  transition: transform 150ms ease-out;
+}
+
+.hover-scale:hover {
+  transform: scale(1.02);
+}
+
+.hover-glow {
+  transition: box-shadow 150ms ease-out;
+}
+
+.hover-glow:hover {
+  box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
+}
+
+/* ============= SKELETON LOADING ============= */
+/* Performant skeleton loading animation */
+@keyframes skeletonShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, 
+    rgba(255,255,255,0.05) 25%, 
+    rgba(255,255,255,0.1) 50%, 
+    rgba(255,255,255,0.05) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.5s infinite linear;
+  border-radius: 4px;
+}
+
+/* ============= HIGH PERFORMANCE MODE ============= */
+/* Ultimate performance - remove ALL visual effects */
+.perf-mode-max * {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+
+/* But keep essential spinners */
+.perf-mode-max .loading-spinner {
+  animation: spin 0.8s linear infinite !important;
+}
+
+/* Solid backgrounds for max performance */
+.perf-mode-max .glass,
+.perf-mode-max .glass-heavy,
+.perf-mode-max .translucent-frame,
+.perf-mode-max .sidebar-gradient,
+.perf-mode-max .modal-backdrop {
+  background: #0a0a0f !important;
+}

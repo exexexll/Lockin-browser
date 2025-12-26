@@ -1,0 +1,1994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <meta name="theme-color" content="#050508">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  
+  <!-- SEO Meta Tags -->
+  <title>Lockin Browser - The Browser You Need to Lock In</title>
+  <meta name="description" content="Stop letting distractions steal your focus. Lockin Browser helps you achieve deep work with intelligent blocking and beautiful focus sessions. Join the waitlist for 2 months free.">
+  <meta name="keywords" content="focus browser, productivity, distraction blocker, deep work, screen time, focus mode, browser">
+  <meta name="author" content="Lockin Browser">
+  <meta name="robots" content="index, follow">
+  
+  <!-- Open Graph / Facebook -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lockinbrowser.com/">
+  <meta property="og:title" content="Lockin Browser - The Browser You Need to Lock In">
+  <meta property="og:description" content="Stop letting distractions steal your focus. Join the waitlist for 2 months free.">
+  <meta property="og:image" content="https://lockinbrowser.com/og-image.png">
+  
+  <!-- Twitter -->
+  <meta property="twitter:card" content="summary_large_image">
+  <meta property="twitter:url" content="https://lockinbrowser.com/">
+  <meta property="twitter:title" content="Lockin Browser - The Browser You Need to Lock In">
+  <meta property="twitter:description" content="Stop letting distractions steal your focus. Join the waitlist for 2 months free.">
+  <meta property="twitter:image" content="https://lockinbrowser.com/og-image.png">
+  
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="iconnew.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="iconnew.png">
+  
+  <!-- Preconnect & Preload -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" href="iconnew.png" as="image">
+  <link rel="preload" href="Showcase.png" as="image">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-dark: #050508;
+      --bg-card: #0d0d14;
+      --accent: #8b5cf6;
+      --accent-secondary: #6366f1;
+      --accent-glow: rgba(139, 92, 246, 0.4);
+      --green: #22c55e;
+      --red: #ef4444;
+      --text-primary: #ffffff;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-primary);
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    /* Lock scroll until user clicks Lock In */
+    body.scroll-locked {
+      overflow: hidden;
+    }
+
+    /* Noise texture overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+      opacity: 0.02;
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    /* Navigation */
+    nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.25rem 2.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(to bottom, rgba(5, 5, 8, 0.95) 0%, transparent 100%);
+      backdrop-filter: blur(10px);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 600;
+      font-size: 1.4rem;
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .logo-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .nav-cta {
+      padding: 0.7rem 1.4rem;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: white;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .nav-cta:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    /* Hero Section */
+    .hero {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 2rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -30%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 1000px;
+      height: 1000px;
+      background: radial-gradient(circle, var(--accent-glow) 0%, transparent 60%);
+      opacity: 0.5;
+      pointer-events: none;
+      animation: breathe 8s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.4; }
+      50% { transform: translateX(-50%) scale(1.1); opacity: 0.6; }
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1.25rem;
+      background: rgba(139, 92, 246, 0.1);
+      border: 1px solid rgba(139, 92, 246, 0.3);
+      border-radius: 100px;
+      font-size: 0.85rem;
+      color: var(--accent);
+      margin-bottom: 2.5rem;
+      animation: fadeInUp 0.8s ease;
+    }
+
+    .hero-badge::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.4); }
+      50% { opacity: 0.8; transform: scale(1.1); box-shadow: 0 0 0 10px rgba(139, 92, 246, 0); }
+    }
+
+    .hero-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(2.8rem, 9vw, 5.5rem);
+      font-weight: 700;
+      line-height: 1.1;
+      margin-bottom: 1.5rem;
+      animation: fadeInUp 0.8s ease 0.1s both;
+      min-height: 1.2em;
+    }
+
+    .hero-title .highlight {
+      background: linear-gradient(135deg, var(--accent) 0%, #c084fc 50%, var(--accent-secondary) 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shimmer 4s linear infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 0% center; }
+      100% { background-position: 200% center; }
+    }
+
+    .hero-subtitle {
+      font-size: clamp(1rem, 2.5vw, 1.2rem);
+      color: var(--text-secondary);
+      max-width: 550px;
+      margin-bottom: 3rem;
+      animation: fadeInUp 0.8s ease 0.2s both;
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(30px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* CHAOS SECTION - The Unprotected Browsing Experience */
+    .chaos-section {
+      min-height: 150vh;
+      padding: 6rem 1rem;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(to bottom, var(--bg-dark) 0%, #0a0303 30%, #150505 70%, #1a0808 100%);
+    }
+    
+    .chaos-section::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, rgba(239, 68, 68, 0.15) 0%, transparent 60%);
+      animation: chaosPulse 2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    
+    .chaos-section::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: 
+        radial-gradient(circle at 20% 30%, rgba(255, 100, 100, 0.1) 0%, transparent 40%),
+        radial-gradient(circle at 80% 60%, rgba(255, 50, 50, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 50% 80%, rgba(255, 80, 80, 0.1) 0%, transparent 40%);
+      animation: chaosGlow 4s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    
+    @keyframes chaosPulse {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
+    
+    @keyframes chaosGlow {
+      0% { opacity: 0.5; }
+      100% { opacity: 1; }
+    }
+
+    .chaos-header {
+      text-align: center;
+      margin-bottom: 4rem;
+      position: relative;
+      z-index: 10;
+    }
+
+    .chaos-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 1rem;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: 100px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--red);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 1.5rem;
+      animation: dangerPulse 2s infinite;
+    }
+
+    @keyframes dangerPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.3); }
+      50% { box-shadow: 0 0 20px 5px rgba(239, 68, 68, 0.2); }
+    }
+
+    .chaos-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      margin-bottom: 1rem;
+      color: var(--text-primary);
+    }
+
+    .chaos-subtitle {
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      max-width: 500px;
+      margin: 0 auto;
+    }
+
+    /* Chaos Container - Videos fighting for attention */
+    .chaos-container {
+      position: relative;
+      max-width: 100%;
+      margin: 0 auto;
+      height: 1100px;
+      perspective: 1000px;
+      overflow: visible;
+    }
+
+    .chaos-item {
+      position: absolute;
+      background: var(--bg-card);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 
+        0 10px 40px rgba(0, 0, 0, 0.7),
+        0 0 0 1px rgba(255, 255, 255, 0.05);
+      transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+      cursor: pointer;
+      will-change: transform;
+    }
+
+    .chaos-video {
+      animation: chaosFloat 2.5s ease-in-out infinite, videoShake 0.15s ease-in-out infinite;
+      border: 2px solid rgba(255, 50, 50, 0.4);
+    }
+
+    @keyframes videoShake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(2px, -2px); }
+      50% { transform: translate(-2px, 2px); }
+      75% { transform: translate(2px, 1px); }
+    }
+
+    .chaos-item::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, transparent 50%);
+      opacity: 0;
+      transition: opacity 0.3s;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .chaos-item:hover {
+      z-index: 100 !important;
+      transform: scale(1.1) rotate(0deg) !important;
+      box-shadow: 
+        0 30px 80px rgba(239, 68, 68, 0.5),
+        0 0 0 3px rgba(239, 68, 68, 0.7);
+    }
+
+    .chaos-item:hover::before {
+      opacity: 1;
+    }
+
+    .chaos-item video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: saturate(1.3) contrast(1.15) brightness(1.05);
+    }
+
+    .chaos-item .placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      gap: 0.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .chaos-item .placeholder::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: linear-gradient(45deg, transparent 30%, rgba(255,255,255,0.03) 50%, transparent 70%);
+      animation: shine 3s infinite;
+    }
+
+    @keyframes shine {
+      0% { transform: translateX(-100%) rotate(45deg); }
+      100% { transform: translateX(100%) rotate(45deg); }
+    }
+
+    .placeholder-icon {
+      font-size: 2.5rem;
+      filter: grayscale(0.3);
+    }
+
+    /* Notification screenshot popups */
+    .notif-screenshot {
+      position: absolute;
+      width: 380px;
+      border-radius: 16px;
+      overflow: hidden;
+      z-index: 50;
+      animation: notifFlyIn 5s ease-in-out infinite;
+      box-shadow: 
+        0 15px 50px rgba(0, 0, 0, 0.7),
+        0 0 0 1px rgba(255, 255, 255, 0.1);
+      will-change: transform, opacity;
+    }
+
+    .notif-screenshot img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    @keyframes notifFlyIn {
+      0% { opacity: 0; transform: translateX(100px) scale(0.8); }
+      15%, 85% { opacity: 1; transform: translateX(0) scale(1); }
+      100% { opacity: 0; transform: translateX(-100px) scale(0.8); }
+    }
+
+    .notif-screenshot:nth-child(odd) {
+      animation-name: notifFlyInLeft;
+    }
+
+    @keyframes notifFlyInLeft {
+      0% { opacity: 0; transform: translateX(-100px) scale(0.8); }
+      15%, 85% { opacity: 1; transform: translateX(0) scale(1); }
+      100% { opacity: 0; transform: translateX(100px) scale(0.8); }
+    }
+
+    /* Extra wiggle for notifications */
+    .notif-screenshot::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    .chaos-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 0%, rgba(239, 68, 68, 0.05) 100%);
+      pointer-events: none;
+      animation: chaosOverlay 2s ease-in-out infinite;
+    }
+
+    @keyframes chaosOverlay {
+      0%, 100% { opacity: 0.5; }
+      50% { opacity: 1; }
+    }
+
+    /* TRANSITION - The Lock In Moment */
+    .transition-section {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: linear-gradient(to bottom, #120808 0%, var(--bg-dark) 50%, #050810 100%);
+      overflow: hidden;
+    }
+
+    /* Desktop fade out at bottom of transition section */
+    .transition-section::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 200px;
+      background: linear-gradient(to bottom, transparent 0%, rgba(5, 5, 8, 0.7) 50%, var(--bg-dark) 100%);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .lock-in-moment {
+      text-align: center;
+      position: relative;
+      z-index: 10;
+    }
+
+    .lock-in-button {
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      background: linear-gradient(
+        45deg,
+        #ff6b6b,
+        #feca57,
+        #48dbfb,
+        #ff9ff3,
+        #54a0ff,
+        #1dd1a1,
+        #00d2d3,
+        #ff6b6b
+      );
+      background-size: 400% 400%;
+      animation: fluidColors 8s ease infinite, lockInPulse 3s ease-in-out infinite;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      color: white;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin: 0 auto 3rem;
+      transition: transform 0.5s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.5s ease;
+      box-shadow: 
+        0 0 0 0 rgba(255, 107, 107, 0.4),
+        0 20px 60px rgba(139, 92, 246, 0.4);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    }
+
+    @keyframes fluidColors {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .lock-in-button:hover {
+      transform: scale(1.1);
+      box-shadow: 
+        0 0 0 20px rgba(255, 159, 243, 0.15),
+        0 30px 80px rgba(139, 92, 246, 0.5);
+    }
+
+    .lock-in-button svg {
+      width: 48px;
+      height: 48px;
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.3));
+    }
+
+    @keyframes lockInPulse {
+      0%, 100% { 
+        box-shadow: 
+          0 0 0 0 rgba(255, 159, 243, 0.4),
+          0 20px 60px rgba(139, 92, 246, 0.4);
+      }
+      50% { 
+        box-shadow: 
+          0 0 0 25px rgba(255, 159, 243, 0),
+          0 20px 60px rgba(84, 160, 255, 0.4);
+      }
+    }
+
+    .lock-in-text {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(1.5rem, 4vw, 2.5rem);
+      color: var(--text-secondary);
+    }
+
+    .lock-in-text strong {
+      color: var(--accent);
+    }
+
+    /* CALM SECTION - Protected Browsing */
+    .calm-section {
+      min-height: 100vh;
+      padding: 6rem 2rem;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(40px);
+      transition: all 1.2s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    .calm-section.revealed {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Desktop fade in at top of calm section */
+    .calm-section::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 250px;
+      background: linear-gradient(to bottom, var(--bg-dark) 0%, rgba(5, 5, 8, 0.5) 50%, transparent 100%);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* Background image */
+    .calm-background {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 2s ease;
+    }
+
+    .calm-background.visible {
+      opacity: 1;
+    }
+
+    .calm-background img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.5;
+      filter: blur(1px);
+    }
+
+    .calm-background::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(5,5,8,0.8) 0%, rgba(5,5,8,0.3) 30%, rgba(5,5,8,0.3) 70%, rgba(5,5,8,0.9) 100%);
+    }
+
+    .calm-content {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      flex: 1;
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .calm-header {
+      margin-bottom: 3rem;
+    }
+
+    .calm-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 1rem;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      border-radius: 100px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--green);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 1.5rem;
+    }
+
+    .calm-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.5rem);
+    }
+
+    .calm-title .green {
+      color: var(--green);
+    }
+
+    /* Browser Mockup - 2.5D Levitation Effect */
+    .browser-showcase {
+      display: flex;
+      align-items: center;
+      gap: 4rem;
+    }
+
+    .browser-mockup {
+      position: relative;
+      width: 100%;
+      max-width: 700px;
+      border-radius: 20px;
+      overflow: visible;
+      transform: perspective(1000px) rotateY(5deg) rotateX(2deg);
+      transition: transform 0.6s cubic-bezier(0.23, 1, 0.32, 1);
+      animation: levitate 6s ease-in-out infinite;
+    }
+
+    .browser-mockup:hover {
+      transform: perspective(1000px) rotateY(0deg) rotateX(0deg) translateY(-10px);
+    }
+
+    @keyframes levitate {
+      0%, 100% { 
+        transform: perspective(1000px) rotateY(5deg) rotateX(2deg) translateY(0);
+      }
+      50% { 
+        transform: perspective(1000px) rotateY(5deg) rotateX(2deg) translateY(-15px);
+      }
+    }
+
+    .browser-mockup-inner {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 
+        0 0 0 1px rgba(34, 197, 94, 0.2),
+        0 25px 50px -12px rgba(0, 0, 0, 0.8),
+        0 50px 100px -20px rgba(0, 0, 0, 0.6),
+        -30px 30px 60px rgba(0, 0, 0, 0.4),
+        0 0 120px rgba(34, 197, 94, 0.1);
+    }
+
+    .browser-mockup img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Edge glow for 2.5D effect */
+    .browser-mockup::before {
+      content: '';
+      position: absolute;
+      top: -3px;
+      left: -3px;
+      right: -3px;
+      bottom: -3px;
+      border-radius: 23px;
+      background: linear-gradient(135deg, rgba(34, 197, 94, 0.4) 0%, rgba(139, 92, 246, 0.2) 50%, rgba(34, 197, 94, 0.1) 100%);
+      z-index: -1;
+      filter: blur(15px);
+      opacity: 0.6;
+    }
+
+    /* Reflection/shadow under the mockup */
+    .browser-mockup::after {
+      content: '';
+      position: absolute;
+      bottom: -40px;
+      left: 10%;
+      right: 10%;
+      height: 40px;
+      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.4) 0%, transparent 70%);
+      filter: blur(10px);
+    }
+
+    /* Waitlist Section */
+    .waitlist-section {
+      min-height: 100vh;
+      padding: 6rem 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      position: relative;
+      background: var(--bg-dark);
+    }
+
+    .waitlist-section::before {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 1200px;
+      height: 800px;
+      background: radial-gradient(ellipse at center bottom, var(--accent-glow) 0%, transparent 60%);
+      opacity: 0.3;
+      pointer-events: none;
+    }
+
+    .coming-soon {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(4rem, 18vw, 12rem);
+      font-weight: 700;
+      background: linear-gradient(180deg, var(--text-primary) 0%, var(--text-muted) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 2rem;
+      line-height: 0.9;
+      letter-spacing: -0.04em;
+    }
+
+    .waitlist-offer {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.75rem 1.5rem;
+      background: linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(34, 197, 94, 0.05) 100%);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      border-radius: 100px;
+      color: var(--green);
+      font-weight: 500;
+      font-size: 1.1rem;
+      margin-bottom: 3rem;
+    }
+
+    .waitlist-offer svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .waitlist-form {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      width: 100%;
+      max-width: 480px;
+      position: relative;
+      z-index: 10;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 0.75rem;
+      width: 100%;
+    }
+
+    .waitlist-input {
+      flex: 1;
+      padding: 1.1rem 1.5rem;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      color: var(--text-primary);
+      font-size: 1rem;
+      font-family: inherit;
+      outline: none;
+      transition: all 0.3s ease;
+    }
+
+    .waitlist-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .waitlist-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.15);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .waitlist-button {
+      padding: 1.1rem 2rem;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-secondary) 100%);
+      border: none;
+      border-radius: 14px;
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      white-space: nowrap;
+    }
+
+    .waitlist-button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 15px 40px rgba(139, 92, 246, 0.4);
+    }
+
+    .waitlist-note {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      margin-top: 1rem;
+    }
+
+    .success-message {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      padding: 2.5rem;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.2);
+      border-radius: 20px;
+    }
+
+    .success-message.show {
+      display: flex;
+      animation: fadeInUp 0.5s ease;
+    }
+
+    .success-icon {
+      width: 70px;
+      height: 70px;
+      background: var(--green);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+    }
+
+    /* Footer */
+    footer {
+      padding: 2rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.03);
+    }
+
+    /* Chaos item animations - staggered for chaotic effect */
+    .chaos-item:nth-child(2) { animation-delay: 0s; }
+    .chaos-item:nth-child(3) { animation-delay: 0.1s; }
+    .chaos-item:nth-child(4) { animation-delay: 0.2s; }
+    .chaos-item:nth-child(5) { animation-delay: 0.05s; }
+    .chaos-item:nth-child(6) { animation-delay: 0.15s; }
+    .chaos-item:nth-child(7) { animation-delay: 0.25s; }
+    .chaos-item:nth-child(8) { animation-delay: 0.08s; }
+    .chaos-item:nth-child(9) { animation-delay: 0.18s; }
+    .chaos-item:nth-child(10) { animation-delay: 0.28s; }
+    .chaos-item:nth-child(11) { animation-delay: 0.03s; }
+    .chaos-item:nth-child(12) { animation-delay: 0.13s; }
+    .chaos-item:nth-child(13) { animation-delay: 0.23s; }
+    .chaos-item:nth-child(14) { animation-delay: 0.06s; }
+    .chaos-item:nth-child(15) { animation-delay: 0.16s; }
+
+    @keyframes chaosFloat {
+      0%, 100% { transform: translate(0, 0); }
+      15% { transform: translate(6px, -10px); }
+      30% { transform: translate(-8px, 6px); }
+      45% { transform: translate(10px, 8px); }
+      60% { transform: translate(-5px, -6px); }
+      75% { transform: translate(8px, -4px); }
+      90% { transform: translate(-6px, 10px); }
+    }
+    
+    /* Notification screenshot stagger */
+    .notif-screenshot:nth-child(16) { animation-delay: 0s; }
+    .notif-screenshot:nth-child(17) { animation-delay: 0.5s; }
+    .notif-screenshot:nth-child(18) { animation-delay: 1s; }
+    .notif-screenshot:nth-child(19) { animation-delay: 1.5s; }
+    .notif-screenshot:nth-child(20) { animation-delay: 2s; }
+    .notif-screenshot:nth-child(21) { animation-delay: 2.5s; }
+    .notif-screenshot:nth-child(22) { animation-delay: 0.25s; }
+    .notif-screenshot:nth-child(23) { animation-delay: 0.75s; }
+    .notif-screenshot:nth-child(24) { animation-delay: 1.25s; }
+    .notif-screenshot:nth-child(25) { animation-delay: 1.75s; }
+
+    /* Responsive - Tablet */
+    @media (max-width: 1024px) {
+      .chaos-container {
+        height: 1000px;
+      }
+      .chaos-item {
+        width: 280px !important;
+        height: 350px !important;
+      }
+      .notif-screenshot {
+        width: 320px !important;
+      }
+      .browser-mockup {
+        max-width: 90%;
+      }
+    }
+
+    /* Responsive - Mobile */
+    @media (max-width: 768px) {
+      /* Smooth fade transitions between sections */
+      .hero::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 150px;
+        background: linear-gradient(to bottom, transparent 0%, var(--bg-dark) 100%);
+        pointer-events: none;
+        z-index: 10;
+      }
+      
+      .chaos-section::before {
+        inset: auto;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 100px;
+        background: linear-gradient(to bottom, var(--bg-dark) 0%, transparent 100%);
+        animation: none;
+        z-index: 30;
+      }
+      
+      .chaos-section::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 150px;
+        background: linear-gradient(to bottom, transparent 0%, #0a0303 100%);
+        pointer-events: none;
+        z-index: 30;
+      }
+      
+      .transition-section::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 100px;
+        background: linear-gradient(to bottom, #0a0303 0%, transparent 100%);
+        pointer-events: none;
+        z-index: 5;
+      }
+      
+      .transition-section::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 250px;
+        background: linear-gradient(to bottom, transparent 0%, rgba(5,5,8,0.5) 40%, rgba(5,5,8,0.95) 100%);
+        pointer-events: none;
+        z-index: 5;
+      }
+      
+      nav { 
+        padding: 1rem 1rem;
+      }
+      
+      .logo {
+        font-size: 1.2rem;
+      }
+      
+      .logo-icon {
+        width: 32px;
+        height: 32px;
+      }
+      
+      .nav-cta {
+        padding: 0.5rem 1rem;
+        font-size: 0.85rem;
+      }
+      
+      .hero {
+        padding: 8rem 1.5rem 4rem;
+        min-height: auto;
+      }
+      
+      .hero-title {
+        font-size: clamp(1.8rem, 8vw, 3rem);
+      }
+      
+      .hero-subtitle {
+        font-size: 1rem;
+        padding: 0 0.5rem;
+      }
+      
+      .chaos-section {
+        min-height: auto;
+        padding: 3rem 0.5rem;
+        overflow: hidden;
+      }
+      
+      .chaos-header {
+        margin-bottom: 1.5rem;
+        padding: 0 0.5rem;
+      }
+      
+      .chaos-title {
+        font-size: 1.5rem;
+      }
+      
+      .chaos-subtitle {
+        font-size: 0.95rem;
+      }
+      
+      .chaos-container { 
+        height: 500px;
+        min-height: auto;
+        position: relative;
+        overflow: hidden;
+      }
+      
+      .chaos-item {
+        position: absolute !important;
+        width: 55% !important;
+        height: 180px !important;
+        animation: mobileShake 2s ease-in-out infinite !important;
+      }
+      
+      /* Chaotic mobile positioning */
+      .chaos-item:nth-child(2) { left: -8% !important; top: 0% !important; transform: rotate(-5deg) !important; z-index: 2 !important; }
+      .chaos-item:nth-child(3) { left: 40% !important; top: -5% !important; transform: rotate(4deg) !important; z-index: 3 !important; }
+      .chaos-item:nth-child(4) { left: -5% !important; top: 25% !important; transform: rotate(3deg) !important; z-index: 5 !important; }
+      .chaos-item:nth-child(5) { left: 50% !important; top: 20% !important; transform: rotate(-4deg) !important; z-index: 4 !important; }
+      .chaos-item:nth-child(6) { left: 10% !important; top: 45% !important; transform: rotate(-3deg) !important; z-index: 7 !important; }
+      .chaos-item:nth-child(7) { left: 45% !important; top: 50% !important; transform: rotate(5deg) !important; z-index: 6 !important; }
+      .chaos-item:nth-child(8) { left: -3% !important; top: 70% !important; transform: rotate(2deg) !important; z-index: 8 !important; }
+      .chaos-item:nth-child(9) { left: 48% !important; top: 72% !important; transform: rotate(-2deg) !important; z-index: 9 !important; }
+      /* Hide extra items on mobile */
+      .chaos-item:nth-child(n+10) { display: none !important; }
+      
+      .notif-screenshot {
+        position: absolute !important;
+        width: 200px !important;
+        animation: mobileNotifSlide 4s ease-in-out infinite !important;
+      }
+      
+      /* Notification positioning for mobile */
+      .notif-screenshot:nth-child(16) { top: 5% !important; right: -10% !important; left: auto !important; z-index: 20 !important; }
+      .notif-screenshot:nth-child(17) { top: 30% !important; left: -15% !important; right: auto !important; z-index: 21 !important; }
+      .notif-screenshot:nth-child(18) { top: 55% !important; right: -8% !important; left: auto !important; z-index: 22 !important; }
+      .notif-screenshot:nth-child(19) { top: 75% !important; left: -10% !important; right: auto !important; z-index: 23 !important; }
+      /* Hide extra notifications on mobile */
+      .notif-screenshot:nth-child(n+20) { display: none !important; }
+      
+      @keyframes mobileShake {
+        0%, 100% { transform: translate(0, 0) rotate(var(--rotate, 0deg)); }
+        25% { transform: translate(3px, -3px) rotate(calc(var(--rotate, 0deg) + 1deg)); }
+        50% { transform: translate(-2px, 2px) rotate(calc(var(--rotate, 0deg) - 1deg)); }
+        75% { transform: translate(2px, 1px) rotate(var(--rotate, 0deg)); }
+      }
+      
+      @keyframes mobileNotifSlide {
+        0%, 100% { transform: translateX(0); opacity: 0.9; }
+        50% { transform: translateX(-10px); opacity: 1; }
+      }
+      
+      .transition-section {
+        min-height: 80vh;
+        padding: 3rem 1rem;
+      }
+      
+      .lock-in-button { 
+        width: 130px; 
+        height: 130px;
+        font-size: 0.95rem;
+      }
+      
+      .lock-in-button svg {
+        width: 36px;
+        height: 36px;
+      }
+      
+      .lock-in-text {
+        font-size: 1.5rem;
+      }
+      
+      .calm-section {
+        min-height: 100vh;
+        padding: 4rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding-bottom: 6rem;
+        padding-top: 8rem;
+      }
+      
+      .calm-section::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 200px;
+        background: linear-gradient(to bottom, rgba(5,5,8,0.95) 0%, rgba(5,5,8,0.3) 60%, transparent 100%);
+        pointer-events: none;
+        z-index: 20;
+      }
+      
+      .calm-background {
+        padding: 0;
+      }
+      
+      .calm-background img {
+        opacity: 0.95;
+        filter: blur(0px);
+        object-fit: cover;
+        object-position: 85% 70%;
+        transform: scale(2);
+        transform-origin: 85% 70%;
+      }
+      
+      .calm-background::after {
+        background: linear-gradient(to bottom, rgba(5,5,8,0.85) 0%, rgba(5,5,8,0.2) 30%, rgba(5,5,8,0.15) 60%, rgba(5,5,8,0.7) 100%);
+      }
+      
+      .calm-content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        position: relative;
+        z-index: 25;
+      }
+      
+      .calm-header {
+        margin-bottom: 2rem;
+      }
+      
+      .calm-title {
+        font-size: 1.6rem;
+        margin-bottom: 0.5rem;
+        text-shadow: 0 2px 20px rgba(0,0,0,0.8);
+      }
+      
+      .browser-showcase {
+        flex-direction: column;
+        padding: 0;
+        width: auto;
+        max-width: 320px;
+      }
+      
+      .browser-mockup { 
+        transform: perspective(800px) rotateX(5deg);
+        max-width: 100%;
+        width: 100%;
+        animation: mobileLevitate 4s ease-in-out infinite;
+      }
+      
+      .browser-mockup:hover {
+        transform: perspective(800px) rotateX(2deg) translateY(-5px);
+      }
+      
+      @keyframes mobileLevitate {
+        0%, 100% { 
+          transform: perspective(800px) rotateX(5deg) translateY(0);
+          filter: drop-shadow(0 20px 30px rgba(34, 197, 94, 0.15));
+        }
+        50% { 
+          transform: perspective(800px) rotateX(5deg) translateY(-10px);
+          filter: drop-shadow(0 30px 40px rgba(34, 197, 94, 0.25));
+        }
+      }
+      
+      .browser-mockup-inner {
+        padding: 0;
+        border-radius: 16px;
+        box-shadow: 
+          0 0 0 1px rgba(34, 197, 94, 0.3),
+          0 20px 40px -10px rgba(0, 0, 0, 0.7),
+          0 0 80px rgba(34, 197, 94, 0.15);
+      }
+      
+      .browser-mockup::before {
+        filter: blur(12px);
+        opacity: 0.8;
+      }
+      
+      .browser-mockup::after {
+        bottom: -25px;
+        height: 30px;
+      }
+      
+      .waitlist-section {
+        padding: 4rem 1.5rem;
+      }
+      
+      .coming-soon {
+        font-size: 2.5rem;
+      }
+      
+      .waitlist-offer {
+        padding: 0.6rem 1rem;
+        font-size: 0.9rem;
+      }
+      
+      .form-row { 
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      
+      .waitlist-input {
+        padding: 1rem 1.25rem;
+      }
+      
+      .waitlist-button {
+        width: 100%;
+        padding: 1rem;
+      }
+      
+      footer {
+        padding: 1.5rem 1rem;
+      }
+    }
+
+    /* Responsive - Small Mobile */
+    @media (max-width: 480px) {
+      .hero-title {
+        font-size: 1.6rem;
+      }
+      
+      .hero-subtitle {
+        font-size: 0.9rem;
+      }
+      
+      .chaos-container {
+        height: 420px;
+      }
+      
+      .chaos-title {
+        font-size: 1.3rem;
+      }
+      
+      .chaos-item {
+        width: 60% !important;
+        height: 150px !important;
+      }
+      
+      .notif-screenshot {
+        width: 170px !important;
+      }
+      
+      .lock-in-button {
+        width: 110px;
+        height: 110px;
+        font-size: 0.85rem;
+      }
+      
+      .lock-in-button svg {
+        width: 28px;
+        height: 28px;
+      }
+      
+      .lock-in-text {
+        font-size: 1.3rem;
+      }
+      
+      .calm-section {
+        padding: 3rem 1rem;
+        padding-bottom: 5rem;
+      }
+      
+      .calm-title {
+        font-size: 1.3rem;
+      }
+      
+      .browser-showcase {
+        max-width: 240px;
+        padding: 0;
+      }
+      
+      .browser-mockup {
+        transform: perspective(600px) rotateX(4deg);
+      }
+      
+      .browser-mockup-inner {
+        border-radius: 10px;
+      }
+      
+      .calm-background img {
+        transform: scale(2.3);
+        transform-origin: 80% 75%;
+        object-position: 80% 75%;
+      }
+      
+      .coming-soon {
+        font-size: 2rem;
+      }
+    }
+
+    /* Reduce motion for accessibility */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Print styles */
+    @media print {
+      nav, .chaos-section, .transition-section, footer {
+        display: none;
+      }
+      body {
+        background: white;
+        color: black;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Navigation -->
+  <nav>
+    <a href="#" class="logo">
+      <div class="logo-icon">
+        <img src="iconnew.png" alt="Lockin">
+      </div>
+      Lockin
+    </a>
+    <button class="nav-cta" onclick="unlockAndScroll()">
+      Join Waitlist
+    </button>
+  </nav>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <h1 class="hero-title">
+      <span id="slogan" class="highlight"></span>
+    </h1>
+    <p class="hero-subtitle">
+      Stop letting distractions steal your focus. Lockin Browser helps you achieve deep work with intelligent blocking and beautiful focus sessions.
+    </p>
+  </section>
+
+  <!-- CHAOS Section - Unprotected Browsing -->
+  <section class="chaos-section" id="chaos">
+    <div class="chaos-header">
+      <div class="chaos-label">⚠️ Unprotected Browsing</div>
+      <h2 class="chaos-title">This is your brain on the internet.</h2>
+      <p class="chaos-subtitle">Notifications, videos, feeds—everything screaming for your attention at once.</p>
+    </div>
+    
+    <div class="chaos-container" id="chaos-container">
+      <div class="chaos-overlay"></div>
+      
+      <!-- VIDEOS - Looping, overlapping aggressively -->
+      <div class="chaos-item chaos-video" style="width: 320px; height: 420px; left: -3%; top: -5%; z-index: 5; transform: rotate(-4deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 300px; height: 400px; left: 18%; top: -8%; z-index: 7; transform: rotate(3deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 340px; height: 450px; left: 38%; top: -3%; z-index: 4; transform: rotate(-2deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 310px; height: 410px; left: 58%; top: -6%; z-index: 6; transform: rotate(4deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 290px; height: 380px; left: 78%; top: -2%; z-index: 8; transform: rotate(-3deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      
+      <!-- More videos in middle layer -->
+      <div class="chaos-item chaos-video" style="width: 280px; height: 370px; left: 5%; top: 35%; z-index: 12; transform: rotate(5deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 330px; height: 430px; left: 25%; top: 32%; z-index: 10; transform: rotate(-4deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 300px; height: 400px; left: 50%; top: 38%; z-index: 11; transform: rotate(2deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 320px; height: 420px; left: 72%; top: 35%; z-index: 9; transform: rotate(-5deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      
+      <!-- Bottom layer videos -->
+      <div class="chaos-item chaos-video" style="width: 340px; height: 440px; left: -2%; top: 62%; z-index: 15; transform: rotate(3deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 310px; height: 400px; left: 22%; top: 65%; z-index: 14; transform: rotate(-3deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 350px; height: 450px; left: 45%; top: 60%; z-index: 16; transform: rotate(4deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        </video>
+      </div>
+      <div class="chaos-item chaos-video" style="width: 300px; height: 390px; left: 70%; top: 68%; z-index: 13; transform: rotate(-2deg);">
+        <video autoplay loop muted playsinline>
+          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        </video>
+      </div>
+
+      <!-- NOTIFICATION SCREENSHOTS - Flying in from sides -->
+      <div class="notif-screenshot" style="top: 5%; right: -2%; animation-delay: 0s; transform: rotate(3deg);">
+        <img src="assets/IMG_4501.PNG" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 15%; left: -3%; animation-delay: 0.6s; transform: rotate(-4deg);">
+        <img src="assets/IMG_4503.PNG" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 35%; right: -1%; animation-delay: 1.2s; transform: rotate(2deg);">
+        <img src="assets/IMG_4506.jpg" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 50%; left: -2%; animation-delay: 1.8s; transform: rotate(-3deg);">
+        <img src="assets/IMG_4507.jpg" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 68%; right: -2%; animation-delay: 2.4s; transform: rotate(4deg);">
+        <img src="assets/IMG_4508.jpg" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 80%; left: -1%; animation-delay: 3s; transform: rotate(-2deg);">
+        <img src="assets/IMG_4509.jpg" alt="">
+      </div>
+      
+      <!-- Duplicate notifications for more chaos -->
+      <div class="notif-screenshot" style="top: 25%; right: 8%; animation-delay: 0.3s; transform: rotate(-5deg); z-index: 25;">
+        <img src="assets/IMG_4501.PNG" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 45%; left: 5%; animation-delay: 0.9s; transform: rotate(3deg); z-index: 26;">
+        <img src="assets/IMG_4503.PNG" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 60%; right: 5%; animation-delay: 1.5s; transform: rotate(-2deg); z-index: 27;">
+        <img src="assets/IMG_4506.jpg" alt="">
+      </div>
+      <div class="notif-screenshot" style="top: 75%; left: 8%; animation-delay: 2.1s; transform: rotate(4deg); z-index: 28;">
+        <img src="assets/IMG_4507.jpg" alt="">
+      </div>
+    </div>
+  </section>
+
+  <!-- Transition Section - Lock In Moment -->
+  <section class="transition-section" id="lock-in-section">
+    <div class="lock-in-moment">
+      <button class="lock-in-button" id="lock-in-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        Lock In
+      </button>
+      <p class="lock-in-text">One click. <strong>Total focus.</strong></p>
+    </div>
+  </section>
+
+  <!-- CALM SECTION - Protected Browsing -->
+  <section class="calm-section" id="calm">
+    <!-- Background image -->
+    <div class="calm-background" id="calm-bg">
+      <img src="Showcase screen.png" alt="">
+    </div>
+
+    <div class="calm-content">
+      <div class="calm-header">
+        <h2 class="calm-title">Now this is <span class="green">focus</span>.</h2>
+      </div>
+      
+      <div class="browser-showcase">
+        <div class="browser-mockup">
+          <div class="browser-mockup-inner">
+            <img src="Showcase.png" alt="Lockin Browser in focus mode">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Waitlist Section -->
+  <section class="waitlist-section" id="waitlist">
+    <h2 class="coming-soon">Coming Soon</h2>
+    
+    <div class="waitlist-offer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+      <span>Join now and get 2 months free</span>
+    </div>
+
+    <form class="waitlist-form" id="waitlist-form">
+      <input type="text" class="waitlist-input" placeholder="Your name (optional)" id="name-input" style="max-width: 480px;">
+      <div class="form-row">
+        <input type="email" class="waitlist-input" placeholder="Enter your email" required id="email-input">
+        <button type="submit" class="waitlist-button">Join Waitlist</button>
+      </div>
+      <p class="waitlist-note">No spam. We'll only email you when we launch.</p>
+    </form>
+
+    <div class="success-message" id="success-message">
+      <div class="success-icon">✓</div>
+      <h3 style="font-family: 'Space Grotesk', sans-serif; font-size: 1.5rem; color: var(--green);">You're on the list!</h3>
+      <p style="color: var(--text-secondary);">We'll notify you when Lockin Browser is ready.</p>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div style="display: flex; flex-direction: column; gap: 0.5rem; align-items: center;">
+      <p>© 2025 Lockin Browser. Built for focus.</p>
+      <div style="display: flex; gap: 1.5rem; font-size: 0.8rem;">
+        <a href="mailto:hello@lockinbrowser.com" style="color: var(--text-muted); text-decoration: none; transition: color 0.2s;">Contact</a>
+        <a href="#" style="color: var(--text-muted); text-decoration: none; transition: color 0.2s;">Privacy</a>
+        <a href="#" style="color: var(--text-muted); text-decoration: none; transition: color 0.2s;">Terms</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // ===========================================
+    // LOCKIN BROWSER - PRODUCTION JAVASCRIPT
+    // ===========================================
+
+    (function() {
+      'use strict';
+
+      // Configuration
+      const CONFIG = {
+        slogans: [
+          "The Browser you need to lock-in",
+          "Focus. Finally.",
+          "Block distractions, not productivity",
+          "Your attention, protected",
+          "Deep work, made simple"
+        ],
+        // Railway backend API endpoint - UPDATE THIS after deploying!
+        apiEndpoint: 'https://your-railway-app.up.railway.app/subscribe',
+        // Fallback: use Formspree if Railway is not set up
+        formspreeId: null,
+      };
+
+      // DOM Elements
+      const elements = {
+        slogan: document.getElementById('slogan'),
+        lockInBtn: document.getElementById('lock-in-btn'),
+        calmSection: document.getElementById('calm'),
+        calmBg: document.getElementById('calm-bg'),
+        lockInSection: document.getElementById('lock-in-section'),
+        waitlistForm: document.getElementById('waitlist-form'),
+        nameInput: document.getElementById('name-input'),
+        emailInput: document.getElementById('email-input'),
+        successMessage: document.getElementById('success-message'),
+        submitButton: document.querySelector('.waitlist-button'),
+        chaosItems: document.querySelectorAll('.chaos-item'),
+        chaosSection: document.querySelector('.chaos-section')
+      };
+
+      // State
+      let isUnlocked = false;
+      let isSubmitting = false;
+
+      // Initialize
+      function init() {
+        setRandomSlogan();
+        setupScrollLock();
+        setupLockInButton();
+        setupWaitlistForm();
+        setupChaosAnimation();
+        setupFadeAnimations();
+        setupLazyLoading();
+        setupMobileOptimizations();
+      }
+
+      // Random slogan on page load
+      function setRandomSlogan() {
+        const randomSlogan = CONFIG.slogans[Math.floor(Math.random() * CONFIG.slogans.length)];
+        elements.slogan.textContent = randomSlogan;
+      }
+
+      // Scroll lock functionality
+      function setupScrollLock() {
+        function getMaxScroll() {
+          return elements.lockInSection.offsetTop + elements.lockInSection.offsetHeight - window.innerHeight;
+        }
+
+        function enforceScrollLimit() {
+          if (!isUnlocked) {
+            const maxScroll = getMaxScroll();
+            if (window.scrollY > maxScroll) {
+              window.scrollTo(0, maxScroll);
+            }
+          }
+          requestAnimationFrame(enforceScrollLimit);
+        }
+        enforceScrollLimit();
+
+        window.addEventListener('wheel', (e) => {
+          if (!isUnlocked && e.deltaY > 0) {
+            const maxScroll = getMaxScroll();
+            if (window.scrollY >= maxScroll - 10) {
+              e.preventDefault();
+            }
+          }
+        }, { passive: false });
+
+        let touchStartY = 0;
+        window.addEventListener('touchstart', (e) => {
+          touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+          if (!isUnlocked) {
+            const touchY = e.touches[0].clientY;
+            const isScrollingDown = touchY < touchStartY;
+            const maxScroll = getMaxScroll();
+            if (isScrollingDown && window.scrollY >= maxScroll - 10) {
+              e.preventDefault();
+            }
+          }
+        }, { passive: false });
+      }
+
+      // Lock In button
+      function setupLockInButton() {
+        elements.lockInBtn.addEventListener('click', () => {
+          unlockPage();
+          elements.lockInBtn.style.transform = 'scale(0.9)';
+          elements.lockInBtn.style.opacity = '0.8';
+          
+          setTimeout(() => {
+            elements.calmSection.scrollIntoView({ behavior: 'smooth' });
+          }, 200);
+        });
+      }
+
+      // Unlock page function (exposed globally for nav CTA)
+      function unlockPage() {
+        isUnlocked = true;
+        document.body.classList.remove('scroll-locked');
+        elements.calmSection.classList.add('revealed');
+        elements.calmBg.classList.add('visible');
+      }
+
+      // Global function for nav button
+      window.unlockAndScroll = function() {
+        unlockPage();
+        document.getElementById('waitlist').scrollIntoView({ behavior: 'smooth' });
+      };
+
+      // Waitlist form handling
+      function setupWaitlistForm() {
+        elements.waitlistForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          
+          if (isSubmitting) return;
+          
+          const email = elements.emailInput.value.trim();
+          const name = elements.nameInput ? elements.nameInput.value.trim() : '';
+          
+          // Validate email
+          if (!isValidEmail(email)) {
+            showError('Please enter a valid email address');
+            return;
+          }
+
+          isSubmitting = true;
+          elements.submitButton.textContent = 'Joining...';
+          elements.submitButton.disabled = true;
+
+          try {
+            // Try to submit to backend if configured
+            if (CONFIG.apiEndpoint) {
+              await submitToAPI(email, name);
+            } else if (CONFIG.formspreeId) {
+              await submitToFormspree(email, name);
+            } else {
+              // Fallback: store locally and log
+              storeLocally(email, name);
+            }
+
+            // Show success
+            elements.waitlistForm.style.display = 'none';
+            elements.successMessage.classList.add('show');
+
+          } catch (error) {
+            console.error('Submission error:', error);
+            // Still show success to user, store locally
+            storeLocally(email, name);
+            elements.waitlistForm.style.display = 'none';
+            elements.successMessage.classList.add('show');
+          } finally {
+            isSubmitting = false;
+          }
+        });
+      }
+
+      function isValidEmail(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      }
+
+      function showError(message) {
+        const existingError = document.querySelector('.form-error');
+        if (existingError) existingError.remove();
+        
+        const error = document.createElement('p');
+        error.className = 'form-error';
+        error.style.cssText = 'color: var(--red); font-size: 0.85rem; margin-top: 0.5rem;';
+        error.textContent = message;
+        elements.waitlistForm.appendChild(error);
+        
+        setTimeout(() => error.remove(), 3000);
+      }
+
+      async function submitToAPI(email, name) {
+        const response = await fetch(CONFIG.apiEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            email, 
+            name: name || '',
+            source: 'website', 
+            timestamp: new Date().toISOString() 
+          })
+        });
+        if (!response.ok) throw new Error('API error');
+      }
+
+      async function submitToFormspree(email, name) {
+        const response = await fetch(`https://formspree.io/f/${CONFIG.formspreeId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, name: name || '' })
+        });
+        if (!response.ok) throw new Error('Formspree error');
+      }
+
+      function storeLocally(email, name) {
+        const waitlist = JSON.parse(localStorage.getItem('lockin-waitlist') || '[]');
+        waitlist.push({ email, name: name || '', timestamp: Date.now() });
+        localStorage.setItem('lockin-waitlist', JSON.stringify(waitlist));
+        console.log('Signup stored locally:', email, name);
+      }
+
+      // Chaos animation (optimized for performance)
+      function setupChaosAnimation() {
+        // Skip on mobile for performance
+        if (window.innerWidth < 768) return;
+
+        let ticking = false;
+
+        function updateChaosIntensity() {
+          const rect = elements.chaosSection.getBoundingClientRect();
+          const viewportHeight = window.innerHeight;
+          const sectionTop = rect.top;
+          const sectionHeight = rect.height;
+          
+          let progress = 0;
+          if (sectionTop < viewportHeight && sectionTop > -sectionHeight) {
+            progress = Math.max(0, Math.min(1, (viewportHeight - sectionTop) / (viewportHeight + sectionHeight)));
+          }
+          
+          const intensity = 1 + progress * 2;
+          const shake = progress * 15;
+          
+          elements.chaosItems.forEach((item, index) => {
+            const time = Date.now();
+            const randomX = Math.sin(time / 1000 + index) * shake * intensity;
+            const randomY = Math.cos(time / 1200 + index) * shake * intensity;
+            const randomRotate = Math.sin(time / 800 + index) * 3 * intensity;
+            
+            item.style.transform = `translate(${randomX}px, ${randomY}px) rotate(${randomRotate}deg)`;
+          });
+        }
+
+        function animate() {
+          if (!ticking) {
+            requestAnimationFrame(() => {
+              updateChaosIntensity();
+              ticking = false;
+            });
+            ticking = true;
+          }
+          requestAnimationFrame(animate);
+        }
+        animate();
+      }
+
+      // Fade animations on scroll
+      function setupFadeAnimations() {
+        const fadeObserver = new IntersectionObserver((entries) => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              entry.target.style.opacity = '1';
+              entry.target.style.transform = 'translateY(0)';
+            }
+          });
+        }, { threshold: 0.15, rootMargin: '0px 0px -50px 0px' });
+
+        document.querySelectorAll('.chaos-header, .lock-in-moment, .calm-header, .waitlist-section').forEach(el => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(40px)';
+          el.style.transition = 'all 0.8s cubic-bezier(0.23, 1, 0.32, 1)';
+          fadeObserver.observe(el);
+        });
+      }
+
+      // Lazy loading for videos and images
+      function setupLazyLoading() {
+        const mediaObserver = new IntersectionObserver((entries) => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              const media = entry.target;
+              
+              if (media.tagName === 'VIDEO') {
+                media.play().catch(() => {});
+              }
+              
+              if (media.dataset.src) {
+                media.src = media.dataset.src;
+              }
+              
+              mediaObserver.unobserve(media);
+            }
+          });
+        }, { rootMargin: '200px' });
+
+        document.querySelectorAll('video, img[data-src]').forEach(media => {
+          mediaObserver.observe(media);
+        });
+      }
+
+      // Mobile optimizations
+      function setupMobileOptimizations() {
+        // Reduce animations on mobile
+        if (window.innerWidth < 768) {
+          document.querySelectorAll('.chaos-item').forEach(item => {
+            item.style.animation = 'none';
+          });
+        }
+
+        // Handle orientation change
+        window.addEventListener('orientationchange', () => {
+          setTimeout(() => {
+            window.scrollTo(0, window.scrollY);
+          }, 100);
+        });
+
+        // Prevent zoom on input focus (iOS)
+        document.querySelectorAll('input').forEach(input => {
+          input.addEventListener('focus', () => {
+            if (window.innerWidth < 768) {
+              document.querySelector('meta[name="viewport"]').setAttribute('content', 
+                'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+            }
+          });
+          input.addEventListener('blur', () => {
+            document.querySelector('meta[name="viewport"]').setAttribute('content', 
+              'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');
+          });
+        });
+      }
+
+      // Start when DOM is ready
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+
+    })();
+  </script>
+
+  <!-- Structured Data for SEO -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Lockin Browser",
+    "applicationCategory": "BrowserApplication",
+    "operatingSystem": "macOS",
+    "description": "A focus-first browser that helps you achieve deep work with intelligent blocking and beautiful focus sessions.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+</body>
+</html>

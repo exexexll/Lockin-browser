@@ -1,0 +1,78 @@
+appId: com.lockin.browser
+productName: Lockin Browser
+copyright: Copyright © 2024 Lockin Browser Team
+
+# Use asar archive for faster loading and smaller size
+asar: true
+asarUnpack:
+  - "**/*.node"
+  - "**/sql.js/**"
+
+directories:
+  output: release
+  buildResources: assets
+
+# Only include necessary files - exclude dev dependencies
+files:
+  - dist/**/*
+  - package.json
+  - "!**/node_modules/**/{CHANGELOG.md,README.md,readme.md,README,readme}"
+  - "!**/node_modules/**/{test,__tests__,tests,powered-test,example,examples}"
+  - "!**/node_modules/**/*.d.ts"
+  - "!**/node_modules/**/*.map"
+  - "!**/node_modules/.cache/**"
+  - "!**/*.{iml,o,hprof,orig,pyc,pyo,rbc,swp,csproj,sln,xproj}"
+  - "!.editorconfig"
+  - "!**/._*"
+  - "!**/{.DS_Store,.git,.hg,.svn,CVS,RCS,SCCS,__pycache__,thumbs.db,.gitignore,.gitattributes}"
+
+# Include .env file in app resources for API keys
+extraResources:
+  - from: ".env"
+    to: ".env"
+    filter:
+      - "**/*"
+
+# Compression: normal is much faster than maximum with minimal size difference
+compression: normal
+
+mac:
+  category: public.app-category.productivity
+  icon: assets/icon.icns
+  artifactName: Lockin-Browser-${version}-${arch}.${ext}
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  darkModeSupport: true
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  # Performance: Enable native modules optimization
+  electronLanguages:
+    - en
+
+dmg:
+  background: assets/dmg-background.png
+  iconSize: 100
+  iconTextSize: 12
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 140
+      y: 180
+    - x: 400
+      y: 180
+      type: link
+      path: /Applications
+
+# Optimize node modules - only include production dependencies
+npmRebuild: true
+nodeGypRebuild: false
+buildDependenciesFromSource: false
