@@ -108,8 +108,13 @@ function getCategoryColor(category: string, existingCategories: Set<string>): st
   return DYNAMIC_COLORS[index];
 }
 
+// Content cache for fetched page content
+const contentCache = new Map<string, { content: string; fetchedAt: number }>();
+const CONTENT_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+
 export class ResearchService extends EventEmitter {
-  private openai: OpenAI | null = null;
+  private openai: OpenAI | null = null
+  private activeContentFetches = new Map<string, Promise<Map<string, string>>>(); // requestId -> content promise;
 
   constructor() {
     super();
@@ -122,6 +127,217 @@ export class ResearchService extends EventEmitter {
     if (!SERPAPI_KEY) {
       logger.warn('[ResearchService] SERPAPI_API_KEY not set in .env');
     }
+  }
+
+  /**
+   * Fetch and extract text content from a single URL
+   * Uses Electron's net module for better performance
+   */
+  private async fetchPageContent(url: string, timeout: number = 5000): Promise<string> {
+    // Check cache first
+    const cached = contentCache.get(url);
+    if (cached && Date.now() - cached.fetchedAt < CONTENT_CACHE_TTL) {
+      return cached.content;
+    }
+
+    return new Promise((resolve) => {
+      try {
+        const request = net.request({
+          url,
+          method: 'GET',
+        });
+
+        let responseData = '';
+        let resolved = false;
+
+        // Timeout handler
+        const timeoutId = setTimeout(() => {
+          if (!resolved) {
+            resolved = true;
+            request.abort();
+            resolve(''); // Return empty on timeout
+          }
+        }, timeout);
+
+        request.setHeader('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+        request.setHeader('Accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8');
+
+        request.on('response', (response) => {
+          // Only process successful responses
+          if (response.statusCode !== 200) {
+            clearTimeout(timeoutId);
+            if (!resolved) {
+              resolved = true;
+              resolve('');
+            }
+            return;
+          }
+
+          response.on('data', (chunk) => {
+            responseData += chunk.toString();
+            // Limit response size to 500KB
+            if (responseData.length > 500000) {
+              request.abort();
+            }
+          });
+
+          response.on('end', () => {
+            clearTimeout(timeoutId);
+            if (!resolved) {
+              resolved = true;
+              const extractedContent = this.extractTextFromHtml(responseData, url);
+              // Cache the result
+              contentCache.set(url, { content: extractedContent, fetchedAt: Date.now() });
+              resolve(extractedContent);
+            }
+          });
+        });
+
+        request.on('error', () => {
+          clearTimeout(timeoutId);
+          if (!resolved) {
+            resolved = true;
+            resolve('');
+          }
+        });
+
+        request.end();
+      } catch (error) {
+        resolve('');
+      }
+    });
+  }
+
+  /**
+   * Extract readable text content from HTML
+   * Removes scripts, styles, and extracts main content
+   */
+  private extractTextFromHtml(html: string, url: string): string {
+    try {
+      // Remove scripts, styles, and comments
+      let text = html
+        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<noscript[^>]*>[\s\S]*?<\/noscript>/gi, '')
+        .replace(/<nav[^>]*>[\s\S]*?<\/nav>/gi, '')
+        .replace(/<footer[^>]*>[\s\S]*?<\/footer>/gi, '')
+        .replace(/<header[^>]*>[\s\S]*?<\/header>/gi, '');
+
+      // Try to find main content area
+      const mainContentPatterns = [
+        /<article[^>]*>([\s\S]*?)<\/article>/gi,
+        /<main[^>]*>([\s\S]*?)<\/main>/gi,
+        /<div[^>]*class="[^"]*(?:content|article|post|entry|main)[^"]*"[^>]*>([\s\S]*?)<\/div>/gi,
+        /<div[^>]*id="[^"]*(?:content|article|post|entry|main)[^"]*"[^>]*>([\s\S]*?)<\/div>/gi,
+      ];
+
+      let mainContent = '';
+      for (const pattern of mainContentPatterns) {
+        const match = pattern.exec(html);
+        if (match && match[1] && match[1].length > 200) {
+          mainContent = match[1];
+          break;
+        }
+      }
+
+      // If we found main content, use it; otherwise use cleaned full text
+      if (mainContent) {
+        text = mainContent;
+      }
+
+      // Remove remaining HTML tags
+      text = text.replace(/<[^>]+>/g, ' ');
+
+      // Decode HTML entities
+      text = text
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&mdash;/g, '—')
+        .replace(/&ndash;/g, '–')
+        .replace(/&#\d+;/g, '');
+
+      // Clean up whitespace
+      text = text
+        .replace(/\s+/g, ' ')
+        .replace(/\n\s*\n/g, '\n')
+        .trim();
+
+      // Limit to ~2000 words (roughly 12000 chars)
+      if (text.length > 12000) {
+        text = text.substring(0, 12000) + '...';
+      }
+
+      return text;
+    } catch (error) {
+      logger.warn(`[ResearchService] Failed to extract text from ${url}`);
+      return '';
+    }
+  }
+
+  /**
+   * Fetch content from all URLs in parallel with race condition
+   * Returns a Map of URL -> extracted content
+   * Optimized: Returns as soon as we have enough good content OR timeout
+   */
+  private async fetchAllContentParallel(
+    urls: string[],
+    timeout: number = 4000 // Reduced from 5000 for faster response
+  ): Promise<Map<string, string>> {
+    const contentMap = new Map<string, string>();
+    
+    // Filter and prioritize URLs - skip known slow/bad domains
+    const slowDomains = ['linkedin.com', 'facebook.com', 'twitter.com', 'x.com', 'instagram.com'];
+    const validUrls = urls
+      .filter(url => {
+        if (!url || !url.startsWith('http')) return false;
+        const hostname = new URL(url).hostname.toLowerCase();
+        return !slowDomains.some(d => hostname.includes(d));
+      })
+      .slice(0, 10); // Reduced from 15 for faster completion
+
+    if (validUrls.length === 0) {
+      return contentMap;
+    }
+
+    logger.debug(`[ResearchService] Fetching content from ${validUrls.length} URLs in parallel`);
+    const startTime = Date.now();
+
+    // Fetch all URLs in parallel with individual timeouts
+    const fetchPromises = validUrls.map(async (url) => {
+      const content = await this.fetchPageContent(url, timeout);
+      return { url, content };
+    });
+
+    // Race: get results as they come in, with overall timeout
+    const overallTimeout = new Promise<void>((resolve) => setTimeout(resolve, timeout + 500));
+    
+    const results = await Promise.race([
+      Promise.allSettled(fetchPromises),
+      overallTimeout.then(() => fetchPromises.map(() => ({ status: 'rejected' as const, reason: 'timeout' })))
+    ]);
+
+    for (const result of results) {
+      if (result.status === 'fulfilled' && result.value?.content) {
+        contentMap.set(result.value.url, result.value.content);
+      }
+    }
+
+    const elapsed = Date.now() - startTime;
+    logger.debug(`[ResearchService] Content fetch complete: ${contentMap.size}/${validUrls.length} URLs, ${elapsed}ms`);
+
+    return contentMap;
+  }
+
+  /**
+   * Get cached content for a request
+   */
+  getContentForRequest(requestId: string): Promise<Map<string, string>> | undefined {
+    return this.activeContentFetches.get(requestId);
   }
 
   async research(query: string): Promise<ResearchResponse> {
@@ -137,9 +353,9 @@ export class ResearchService extends EventEmitter {
       const parsedIntent = await this.parseUserIntent(query);
       logger.debug(`[ResearchService] Parsed intent - Search: "${parsedIntent.searchQuery}", Album: "${parsedIntent.albumName || 'auto'}", NumSources: ${parsedIntent.numSources || 'auto'}, Configs: ${parsedIntent.searchConfigs.length}`);
 
-      // Step 2: Execute all search configurations
-      const numResults = parsedIntent.numSources || 15;
-      const searchResults = await this.executeSearches(parsedIntent.searchConfigs, numResults);
+      // Step 2: Execute all search configurations (default 10 sources if not specified)
+      const numResults = parsedIntent.numSources || 10;
+      const searchResults = await this.executeSearches(parsedIntent.searchConfigs, numResults, parsedIntent.searchQuery);
       
       if (!searchResults || searchResults.length === 0) {
         return { results: [], summary: 'No results found.', error: 'No search results' };
@@ -188,17 +404,37 @@ Your job:
 1. Extract what they ACTUALLY want to search for
 2. Detect if they want results from specific sources/platforms  
 3. Generate the optimal SerpAPI search configurations
-4. CRITICAL: Detect if user wants to organize results into a SINGLE folder/album with a specific name
+4. CRITICAL: Detect folder/album organization preferences
 
-ALBUM/FOLDER ORGANIZATION (VERY IMPORTANT):
-- If user says "organize into one folder named X", "put in folder X", "save to album X", etc.:
-  → Set singleAlbum: true AND albumName: "X"
-- Phrases that indicate single folder: "one folder", "single album", "into folder", "named", "into one"
+ALBUM/FOLDER ORGANIZATION (HIGHEST PRIORITY - READ CAREFULLY):
+
+TYPE 1: SINGLE FOLDER
+- If user says "organize into one folder named X", "put in folder X", "save to album X"
+  → singleAlbum: true, albumName: "X"
+
+TYPE 2: MULTIPLE NAMED FOLDERS (VERY IMPORTANT!)
+- If user says "organize into two/three/N folders named X and Y" or "categorize into X and Y"
+  → singleAlbum: false, numAlbums: N, exactCategories: ["X", "Y", ...]
 - Examples:
-  - "find about dbx 707 on reddit and organize into one folder named dbx 707"
-    → singleAlbum: true, albumName: "dbx 707"
-  - "research React hooks and put everything in folder React Tutorials"
-    → singleAlbum: true, albumName: "React Tutorials"
+  - "organize into two folders named 'positive' and 'negative'"
+    → numAlbums: 2, exactCategories: ["positive", "negative"], singleAlbum: false
+  - "sort results into pros, cons, and neutral"
+    → numAlbums: 3, exactCategories: ["pros", "cons", "neutral"], singleAlbum: false
+  - "categorize by sentiment into good reviews and bad reviews"
+    → numAlbums: 2, exactCategories: ["good reviews", "bad reviews"], singleAlbum: false
+
+TYPE 3: NUMBER OF SOURCES
+- If user says "find 20 sources" or "get 50 results"
+  → numSources: 20 or 50
+
+TYPE 4: CATEGORY HINTS
+- If user mentions categories loosely without exact names
+  → categoryHints: ["hint1", "hint2"]
+
+DETECTION KEYWORDS:
+- "positive/negative", "pros/cons", "good/bad", "for/against" → sentiment categories
+- "two folders", "three albums", "N categories" → numAlbums with exactCategories
+- "organize into X and Y" → exactCategories: ["X", "Y"]
 
 AVAILABLE SERPAPI ENGINES:
 - "google" - General web search (DEFAULT, most reliable)
@@ -206,11 +442,12 @@ AVAILABLE SERPAPI ENGINES:
 - "google_scholar" - Academic papers
 - "google_shopping" - Products
 - "youtube" - Videos
-- "yelp" - Business reviews (needs location in query)
+- DO NOT USE "yelp" - it often fails, use Google instead with "reviews" in query
 
 LOCATION/PLACE SEARCHES (IMPORTANT):
-- For places, attractions, restaurants, etc: use "google" with location in query
-- Example: "top restaurants in Sydney" → engine: "google", query: "top restaurants Sydney Australia"
+- For places, attractions, restaurants, etc: ALWAYS use "google" with location in query
+- Example: "top restaurants in Sydney" → engine: "google", query: "best restaurants Sydney Australia reviews"
+- For reviews: engine: "google", query: "[place] [location] reviews"
 - Include "maps" or "directions" in query if user wants map links
 - For Google Maps links specifically: engine: "google", query: "[place] [location] site:google.com/maps"
 
@@ -229,34 +466,45 @@ SEARCH CONFIG RULES:
 4. If user wants Google Maps links, use site:google.com/maps
 
 EXAMPLES:
-- "find what everyone says about dbx 707 on reddit and organize it into one folder named dbx 707"
-  → searchQuery: "dbx 707 opinions reviews", albumName: "dbx 707", singleAlbum: true,
-    searchConfigs: [{ engine: "google", query: "site:reddit.com dbx 707 opinions reviews", label: "Reddit" }]
 
-- "find top 10 places to visit in Sydney with Google Maps links"
-  → searchConfigs: [
-      { engine: "google", query: "top 10 places to visit Sydney Australia", label: "Travel Sites" },
-      { engine: "google", query: "best attractions Sydney site:google.com/maps", label: "Google Maps" }
-    ]
+Example 1 - Single folder:
+Input: "find about dbx 707 on reddit and organize into one folder named dbx 707"
+Output: { "searchQuery": "dbx 707 opinions reviews", "albumName": "dbx 707", "singleAlbum": true, "searchConfigs": [...] }
 
-- "find coffee shops in NYC on Yelp"
-  → searchConfigs: [
-      { engine: "yelp", query: "coffee shops New York City", label: "Yelp" }
-    ]
+Example 2 - Multiple named folders (IMPORTANT):
+Input: "what is the user saying about n8n, organize source into two folders named positive and negative"
+Output: { "searchQuery": "n8n user reviews opinions", "numAlbums": 2, "exactCategories": ["positive", "negative"], "singleAlbum": false, "searchConfigs": [...] }
 
-- "find academic papers on transformers and organize into AI Research folder"
-  → searchQuery: "transformers neural networks", albumName: "AI Research", singleAlbum: true,
-    searchConfigs: [{ engine: "google_scholar", query: "transformer architecture neural networks", label: "Scholar" }]
+Example 3 - Sentiment analysis:
+Input: "research Tesla stock and sort into bullish and bearish views"
+Output: { "searchQuery": "Tesla stock analysis opinions", "numAlbums": 2, "exactCategories": ["bullish", "bearish"], "singleAlbum": false, "searchConfigs": [...] }
 
-Respond ONLY with JSON:
+Example 4 - Number of sources:
+Input: "find 50 sources about machine learning"
+Output: { "searchQuery": "machine learning", "numSources": 50, "singleAlbum": false, "searchConfigs": [...] }
+
+Example 5 - Multiple categories with count:
+Input: "find coffee reviews and organize into 3 albums: taste, price, service"
+Output: { "searchQuery": "coffee shop reviews", "numAlbums": 3, "exactCategories": ["taste", "price", "service"], "singleAlbum": false, "searchConfigs": [...] }
+
+Example 6 - Large source request:
+Input: "get me 100 articles about cryptocurrency"
+Output: { "searchQuery": "cryptocurrency articles analysis", "numSources": 100, "singleAlbum": false, "searchConfigs": [multiple configs for variety] }
+
+IMPORTANT DEFAULTS:
+- If user doesn't specify source count, default to ~10 sources
+- Maximum sources: 200
+- If user wants many sources, generate MULTIPLE search configs with different angles
+
+Respond ONLY with valid JSON:
 {
   "searchQuery": "optimized search query (no organization words)",
-  "albumName": "user-specified folder/album name or null",
-  "singleAlbum": true/false,
+  "albumName": "single folder name or null",
+  "singleAlbum": true if one folder, false otherwise,
   "categoryHints": ["hint1", "hint2"] or null,
-  "numAlbums": number or null,
-  "numSources": number (max 100) or null,
-  "exactCategories": ["exact", "category", "names"] or null,
+  "numAlbums": number of folders/albums or null,
+  "numSources": number of results wanted (default 10, max 200) or null,
+  "exactCategories": ["exact", "category", "names"] when user specifies folder names - MUST MATCH EXACTLY what user said,
   "searchConfigs": [
     { "engine": "engine_name", "query": "optimized query", "label": "Human-readable label" }
   ]
@@ -293,7 +541,7 @@ Respond ONLY with JSON:
           categoryHints: parsed.categoryHints || undefined,
           singleAlbum: parsed.singleAlbum || false,
           numAlbums: parsed.numAlbums || undefined,
-          numSources: Math.min(parsed.numSources || 15, 100),
+          numSources: Math.min(parsed.numSources || 10, 200),  // Default 10, max 200
           exactCategories: parsed.exactCategories || undefined,
           searchConfigs,
         };
@@ -362,8 +610,21 @@ Respond ONLY with JSON:
           cleanParams.search_query = params.search_query || params.q || '';
         } else if (engine === 'yelp') {
           cleanParams.find_desc = params.find_desc || params.q || '';
-          // Yelp needs a location
-          if (params.find_loc) cleanParams.find_loc = params.find_loc;
+          // Yelp REQUIRES a location - extract from query or params
+          if (params.find_loc) {
+            cleanParams.find_loc = params.find_loc;
+          } else {
+            // Try to extract location from query - look for common patterns
+            const query = params.find_desc || params.q || '';
+            const locationMatch = query.match(/(?:in|near|at|around)\s+([^,]+(?:,\s*[^,]+)?)/i);
+            if (locationMatch) {
+              cleanParams.find_loc = locationMatch[1].trim();
+            } else {
+              // Fall back to Google search instead of failing
+              logger.warn(`[ResearchService] Yelp requires location, falling back to Google for: ${query}`);
+              return this.fetchPage('google', { ...params, q: `${query} reviews` });
+            }
+          }
         } else if (engine === 'google_maps') {
           // Google Maps requires specific parameters
           cleanParams.q = params.q || '';
@@ -430,15 +691,17 @@ Respond ONLY with JSON:
   // Execute all search configurations and aggregate results
   private async executeSearches(
     searchConfigs: SearchConfig[], 
-    totalResults: number = 15
+    totalResults: number = 10,  // Default 10 sources (was 15)
+    originalQuery?: string
   ): Promise<any[]> {
-    // Cap at 100 results total
-    const maxResults = Math.min(Math.max(totalResults, 5), 100);
+    // Cap at 200 results total (increased from 100)
+    const maxResults = Math.min(Math.max(totalResults, 5), 200);
+    const seenUrls = new Set<string>();  // For deduplication
     
     // Distribute results among search configs
     const resultsPerConfig = Math.ceil(maxResults / searchConfigs.length);
     
-    const allResults: any[] = [];
+    let allResults: any[] = [];
     
     // Execute searches in parallel for speed
     const searchPromises = searchConfigs.map(async (config) => {
@@ -452,17 +715,92 @@ Respond ONLY with JSON:
     
     const resultsArrays = await Promise.all(searchPromises);
     
-    // Merge results, interleaving from different sources
+    // Merge results with deduplication
     const maxLength = Math.max(...resultsArrays.map(arr => arr.length));
-    for (let i = 0; i < maxLength && allResults.length < maxResults; i++) {
+    for (let i = 0; i < maxLength; i++) {
       for (const results of resultsArrays) {
-        if (results[i] && allResults.length < maxResults) {
-          allResults.push(results[i]);
+        if (results[i]) {
+          const url = results[i].link || results[i].url || '';
+          if (url && !seenUrls.has(url)) {
+            seenUrls.add(url);
+            allResults.push(results[i]);
+          }
         }
       }
     }
     
-    return allResults;
+    // If we need more results than we got, generate additional search variations
+    if (allResults.length < maxResults && originalQuery) {
+      const needed = maxResults - allResults.length;
+      logger.debug(`[ResearchService] Need ${needed} more results, generating additional searches`);
+      
+      const additionalResults = await this.fetchAdditionalResults(
+        originalQuery, 
+        needed, 
+        seenUrls,
+        searchConfigs[0]?.engine || 'google'
+      );
+      allResults = [...allResults, ...additionalResults];
+    }
+    
+    return allResults.slice(0, maxResults);
+  }
+
+  // Generate additional search variations to get more unique results
+  private async fetchAdditionalResults(
+    originalQuery: string,
+    needed: number,
+    seenUrls: Set<string>,
+    engine: string
+  ): Promise<any[]> {
+    const additionalResults: any[] = [];
+    
+    // Generate search variations
+    const variations = [
+      `${originalQuery} review`,
+      `${originalQuery} analysis`,
+      `${originalQuery} opinion`,
+      `${originalQuery} discussion`,
+      `${originalQuery} experience`,
+      `${originalQuery} guide`,
+      `${originalQuery} tutorial`,
+      `${originalQuery} comparison`,
+      `site:reddit.com ${originalQuery}`,
+      `site:medium.com ${originalQuery}`,
+      `site:quora.com ${originalQuery}`,
+      `${originalQuery} 2024`,
+      `${originalQuery} 2023`,
+      `best ${originalQuery}`,
+      `${originalQuery} pros cons`,
+    ];
+    
+    // Try each variation until we have enough results
+    for (const variation of variations) {
+      if (additionalResults.length >= needed) break;
+      
+      try {
+        const results = await this.fetchSearchResults(
+          { engine, query: variation, label: 'Extended Search' },
+          Math.min(10, needed - additionalResults.length)
+        );
+        
+        for (const r of results) {
+          const url = r.link || r.url || '';
+          if (url && !seenUrls.has(url)) {
+            seenUrls.add(url);
+            additionalResults.push(r);
+            if (additionalResults.length >= needed) break;
+          }
+        }
+        
+        // Small delay between searches
+        await new Promise(resolve => setTimeout(resolve, 200));
+      } catch (error) {
+        logger.warn(`[ResearchService] Additional search failed for: ${variation}`);
+      }
+    }
+    
+    return additionalResults;
   }
 
   private async analyzeResults(
@@ -517,12 +855,24 @@ IMPORTANT: The user specifically requested ALL results be grouped under a SINGLE
       } else if (intent?.exactCategories && intent.exactCategories.length > 0) {
         // User specified EXACT category names - use them strictly
         categorizationInstructions = `
-CRITICAL: The user explicitly specified these EXACT categories: ${intent.exactCategories.map(c => `"${c}"`).join(', ')}
-- You MUST use ONLY these exact category names
-- Every result MUST be assigned to one of these categories
-- Do NOT create additional categories
-- Do NOT modify the category names
-${intent.numAlbums ? `- The user requested exactly ${intent.numAlbums} folders - use exactly that many categories` : ''}`;
+CRITICAL INSTRUCTION - MUST FOLLOW EXACTLY:
+The user explicitly requested these EXACT categories: ${intent.exactCategories.map(c => `"${c}"`).join(', ')}
+
+RULES (MUST FOLLOW):
+1. You MUST use ONLY these exact category names - no variations, no additional categories
+2. Every single result MUST be assigned to one of: ${intent.exactCategories.map(c => `"${c}"`).join(', ')}
+3. Do NOT create any other categories
+4. Do NOT use generic categories like "General Web" or "Other"
+5. Analyze each result's content/sentiment to determine which category it belongs to:
+${intent.exactCategories.includes('positive') || intent.exactCategories.includes('negative') ? 
+   `   - "positive" = favorable opinions, praise, recommendations, success stories
+   - "negative" = criticism, complaints, problems, failures, concerns` : ''}
+${intent.exactCategories.includes('pros') || intent.exactCategories.includes('cons') ? 
+   `   - "pros" = advantages, benefits, positive aspects
+   - "cons" = disadvantages, drawbacks, negative aspects` : ''}
+6. If a result is neutral, assign it to the category it LEANS towards
+7. Every result MUST have a category from the list above - NO EXCEPTIONS
+${intent.numAlbums ? `8. The user requested exactly ${intent.numAlbums} folders - use all of them` : ''}`;
       } else if (intent?.categoryHints && intent.categoryHints.length > 0) {
         // User provided category hints
         categorizationInstructions = `
@@ -701,6 +1051,171 @@ Respond in JSON:
   }
 
   /**
+   * Generate enhanced key insights using actual page content
+   * This provides much more accurate and specific insights
+   */
+  private async generateEnhancedInsights(
+    query: string,
+    results: ResearchResult[],
+    contentMap: Map<string, string>,
+    originalInsights: string[]
+  ): Promise<string[]> {
+    if (!this.openai || contentMap.size === 0) {
+      return originalInsights;
+    }
+
+    // Build content context from fetched pages (limit to avoid token overflow)
+    const contentEntries: string[] = [];
+    let totalChars = 0;
+    const maxChars = 25000; // ~6000 tokens
+
+    for (const result of results) {
+      const content = contentMap.get(result.url);
+      if (content && content.length > 100) {
+        // Truncate each source to ~2000 chars if needed
+        const truncatedContent = content.length > 2500 
+          ? content.substring(0, 2500) + '...'
+          : content;
+        
+        if (totalChars + truncatedContent.length <= maxChars) {
+          contentEntries.push(`SOURCE: ${result.title}\nURL: ${result.url}\nCONTENT:\n${truncatedContent}\n`);
+          totalChars += truncatedContent.length;
+        }
+      }
+    }
+
+    if (contentEntries.length === 0) {
+      return originalInsights;
+    }
+
+    logger.debug(`[ResearchService] Generating enhanced insights from ${contentEntries.length} sources (${totalChars} chars)`);
+
+    try {
+      const prompt = `Query: "${query}"
+
+Sources analyzed: ${contentEntries.length}
+Content:
+${contentEntries.join('\n---\n')}
+
+Extract 3-5 KEY INSIGHTS with these rules:
+- Each insight MUST include a specific fact, number, quote, or detail from the content
+- Each insight should mention which source it's from (in parentheses)
+- No generic statements - only verifiable claims from the text above
+- Format: "Insight text with specific detail (Source: title)"
+
+Respond in JSON format with key "insights" containing an array of strings.`;
+
+      const completion = await this.openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.2, // Very low for factual extraction
+        max_tokens: 1200, // Reduced for speed
+        response_format: { type: 'json_object' },
+      });
+
+      const response = completion.choices[0]?.message?.content;
+      if (response) {
+        const parsed = JSON.parse(response);
+        if (parsed.insights && Array.isArray(parsed.insights) && parsed.insights.length > 0) {
+          return parsed.insights;
+        }
+      }
+    } catch (error: any) {
+      logger.warn(`[ResearchService] Enhanced insights generation failed: ${error.message}`);
+    }
+
+    return originalInsights;
+  }
+
+  /**
+   * Generate an enhanced summary using actual page content
+   * Optimized for speed and accuracy with structured extraction
+   */
+  private async generateEnhancedSummary(
+    query: string,
+    results: ResearchResult[],
+    contentMap: Map<string, string>
+  ): Promise<string> {
+    if (!this.openai || contentMap.size === 0) {
+      return '';
+    }
+
+    // Build content context - prioritize sources with more content
+    const contentEntries: { title: string; url: string; content: string; length: number }[] = [];
+    
+    for (const result of results) {
+      const content = contentMap.get(result.url);
+      if (content && content.length > 200) {
+        contentEntries.push({
+          title: result.title,
+          url: result.url,
+          content: content,
+          length: content.length
+        });
+      }
+    }
+
+    // Sort by content length (most content first) and take top sources
+    contentEntries.sort((a, b) => b.length - a.length);
+    
+    // Build prompt with smart truncation - prioritize quality over quantity
+    let totalChars = 0;
+    const maxChars = 20000; // ~5000 tokens - faster processing
+    const formattedEntries: string[] = [];
+    
+    for (const entry of contentEntries.slice(0, 8)) { // Max 8 sources for speed
+      // Extract most relevant portion (first 2000 chars usually has key info)
+      const truncatedContent = entry.content.length > 2000 
+        ? entry.content.substring(0, 2000) + '...'
+        : entry.content;
+      
+      if (totalChars + truncatedContent.length <= maxChars) {
+        formattedEntries.push(`[${entry.title}]\n${truncatedContent}`);
+        totalChars += truncatedContent.length;
+      }
+    }
+
+    if (formattedEntries.length < 2) {
+      return '';
+    }
+
+    logger.debug(`[ResearchService] Generating enhanced summary from ${formattedEntries.length} sources (${totalChars} chars)`);
+
+    try {
+      const prompt = `Research query: "${query}"
+
+EXTRACTED WEB CONTENT:
+${formattedEntries.join('\n\n---\n\n')}
+
+Write a research summary based on the ACTUAL CONTENT above. Your response must:
+
+1. DIRECTLY ANSWER "${query}" in the first paragraph
+2. Include SPECIFIC facts, numbers, names, or quotes from the sources
+3. Synthesize across sources - identify common themes and contradictions
+4. Be organized by TOPIC, not by source
+5. End with 2-3 actionable takeaways
+
+Format: Plain text only, no markdown. 300-500 words.`;
+
+      const completion = await this.openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.3, // Lower for more factual output
+        max_tokens: 1800, // Reduced for speed
+      });
+
+      const response = completion.choices[0]?.message?.content;
+      if (response && response.length > 100) {
+        return response.trim();
+      }
+    } catch (error: any) {
+      logger.warn(`[ResearchService] Enhanced summary generation failed: ${error.message}`);
+    }
+
+    return '';
+  }
+
+  /**
    * Streaming research - sends text chunks first, then sources
    * This provides a typewriter effect for better UX
    */
@@ -717,17 +1232,24 @@ Respond in JSON:
       this.emit(`research:progress:${requestId}`, { stage: 'parsing', percent: 10 });
       const parsedIntent = await this.parseUserIntent(query);
       
-      // Step 2: Execute all search configurations
+      // Step 2: Execute all search configurations (default 10 sources)
       this.emit(`research:progress:${requestId}`, { stage: 'searching', percent: 20 });
-      const numResults = parsedIntent.numSources || 15;
-      const searchResults = await this.executeSearches(parsedIntent.searchConfigs, numResults);
+      const numResults = parsedIntent.numSources || 10;
+      const searchResults = await this.executeSearches(parsedIntent.searchConfigs, numResults, parsedIntent.searchQuery);
       
       if (!searchResults || searchResults.length === 0) {
         this.emit(`research:error:${requestId}`, 'No search results found');
         return;
       }
 
-      // Step 3: Analyze
+      // PARALLEL CONTENT FETCHING - Start immediately, don't block AI analysis
+      // This runs in the background while AI generates from snippets
+      const urls = searchResults.map(r => r.link || r.url || r.website || '').filter(Boolean);
+      const contentFetchPromise = this.fetchAllContentParallel(urls, 4000); // 4 second timeout for speed
+      this.activeContentFetches.set(requestId, contentFetchPromise);
+      logger.debug(`[ResearchService] Started parallel content fetch for ${urls.length} URLs`);
+
+      // Step 3: Analyze (runs in parallel with content fetching)
       this.emit(`research:progress:${requestId}`, { stage: 'analyzing', percent: 40 });
 
       // Check if OpenAI is available for streaming
@@ -757,17 +1279,34 @@ Respond in JSON:
 
       // Build category instructions based on user intent
       let categoryInstructions = '';
+      let categoryExample = 'Category Name';
+      
       if (parsedIntent.singleAlbum && parsedIntent.albumName) {
         categoryInstructions = `
-IMPORTANT CATEGORIZATION RULE: The user wants ALL results in a SINGLE category named "${parsedIntent.albumName}".
-- Put EVERY result in the category "${parsedIntent.albumName}"
-- Do NOT create multiple categories`;
+CRITICAL CATEGORIZATION RULE - MUST FOLLOW:
+- Put EVERY SINGLE result in the category "${parsedIntent.albumName}"
+- Do NOT create any other categories
+- The ONLY category allowed is "${parsedIntent.albumName}"`;
+        categoryExample = parsedIntent.albumName;
       } else if (parsedIntent.exactCategories && parsedIntent.exactCategories.length > 0) {
         categoryInstructions = `
-CATEGORIZATION RULE: Use ONLY these exact categories: ${parsedIntent.exactCategories.map(c => `"${c}"`).join(', ')}`;
+CRITICAL CATEGORIZATION RULE - MUST FOLLOW EXACTLY:
+- You MUST use ONLY these exact categories: ${parsedIntent.exactCategories.map(c => `"${c}"`).join(', ')}
+- EVERY result MUST be assigned to one of these categories
+- Do NOT create any other categories - only use: ${parsedIntent.exactCategories.join(', ')}
+- Do NOT use "General Web", "Other", or any generic categories
+- Analyze each result's content/sentiment to determine the correct category:
+${parsedIntent.exactCategories.includes('positive') || parsedIntent.exactCategories.includes('negative') ? 
+  `  • "positive" = favorable opinions, praise, success stories, recommendations
+  • "negative" = criticism, complaints, problems, concerns, failures` : ''}
+${parsedIntent.exactCategories.includes('pros') || parsedIntent.exactCategories.includes('cons') ? 
+  `  • "pros" = advantages, benefits, positive aspects
+  • "cons" = disadvantages, drawbacks, negative aspects` : ''}
+- If a result seems neutral, assign to the category it LEANS towards`;
+        categoryExample = parsedIntent.exactCategories[0];
       } else if (parsedIntent.numAlbums) {
         categoryInstructions = `
-CATEGORIZATION RULE: Create exactly ${parsedIntent.numAlbums} categories`;
+CATEGORIZATION RULE: Create exactly ${parsedIntent.numAlbums} distinct, meaningful categories`;
       }
 
       const streamingPrompt = `You are a senior research analyst providing COMPREHENSIVE analysis for: "${parsedIntent.searchQuery}"
@@ -797,12 +1336,13 @@ THEN: After your summary, output a JSON block (wrapped in \`\`\`json ... \`\`\`)
 {
   "key_insights": ["insight 1", "insight 2", "insight 3"],
   "results": [
-    {"index": 1, "category": "${parsedIntent.singleAlbum && parsedIntent.albumName ? parsedIntent.albumName : 'Category Name'}", "relevanceScore": 85},
-    {"index": 2, "category": "${parsedIntent.singleAlbum && parsedIntent.albumName ? parsedIntent.albumName : 'Category Name'}", "relevanceScore": 80}
+    {"index": 1, "category": "${categoryExample}", "relevanceScore": 85},
+    {"index": 2, "category": "${categoryExample}", "relevanceScore": 80}
   ]
 }
 ${categoryInstructions || 'Categories should be meaningful and specific to the query.'}
-${sourceLabels.length > 1 && !parsedIntent.singleAlbum ? 'You may use source type as part of category names.' : ''}`;
+${parsedIntent.exactCategories ? `\nREMINDER: ONLY use categories from this list: ${parsedIntent.exactCategories.join(', ')}` : ''}
+${sourceLabels.length > 1 && !parsedIntent.singleAlbum && !parsedIntent.exactCategories ? 'You may use source type as part of category names.' : ''}`;
 
       // Use streaming API
       this.emit(`research:progress:${requestId}`, { stage: 'generating', percent: 50 });
@@ -931,11 +1471,60 @@ ${sourceLabels.length > 1 && !parsedIntent.singleAlbum ? 'You may use source typ
       // Sort by relevance
       results.sort((a, b) => b.relevanceScore - a.relevanceScore);
 
+      this.emit(`research:progress:${requestId}`, { stage: 'enhancing', percent: 95 });
+
+      // Wait for content fetching to complete (should be done by now since it ran in parallel)
+      let fetchedContent: Map<string, string> = new Map();
+      try {
+        const contentPromise = this.activeContentFetches.get(requestId);
+        if (contentPromise) {
+          fetchedContent = await contentPromise;
+          logger.debug(`[ResearchService] Content fetch returned ${fetchedContent.size} pages`);
+        }
+      } catch (e) {
+        logger.warn('[ResearchService] Content fetch failed, using snippet-based insights');
+      }
+
+      // Enhance BOTH summary AND insights with actual content if available
+      let enhancedInsights = analysis.key_insights || [];
+      let enhancedSummary = summaryText.replace(/```json[\s\S]*$/, '').trim();
+      
+      if (fetchedContent.size >= 2 && this.openai) { // Need at least 2 sources
+        try {
+          // Generate enhanced summary AND insights in parallel with timeout
+          const enhancementTimeout = 8000; // 8 second max for enhancements
+          const enhancementPromise = Promise.all([
+            this.generateEnhancedSummary(parsedIntent.searchQuery, results, fetchedContent),
+            this.generateEnhancedInsights(parsedIntent.searchQuery, results, fetchedContent, analysis.key_insights || [])
+          ]);
+          
+          const timeoutPromise = new Promise<[string, string[]]>((resolve) => 
+            setTimeout(() => resolve(['', []]), enhancementTimeout)
+          );
+          
+          const [newSummary, newInsights] = await Promise.race([enhancementPromise, timeoutPromise]);
+          
+          if (newSummary && newSummary.length > 100) {
+            enhancedSummary = newSummary;
+            // Emit the enhanced summary to replace the streaming one
+            this.emit(`research:enhanced-summary:${requestId}`, enhancedSummary);
+            logger.debug(`[ResearchService] Generated enhanced summary from actual content (${enhancedSummary.length} chars)`);
+          }
+          
+          if (newInsights && newInsights.length > 0) {
+            enhancedInsights = newInsights;
+            logger.debug(`[ResearchService] Generated ${enhancedInsights.length} enhanced insights from actual content`);
+          }
+        } catch (e) {
+          logger.warn('[ResearchService] Enhanced content generation failed, using original');
+        }
+      }
+
       this.emit(`research:progress:${requestId}`, { stage: 'complete', percent: 100 });
 
-      // Emit key insights
-      if (analysis.key_insights && Array.isArray(analysis.key_insights)) {
-        for (const insight of analysis.key_insights) {
+      // Emit key insights (enhanced if content was available)
+      if (enhancedInsights && Array.isArray(enhancedInsights)) {
+        for (const insight of enhancedInsights) {
           this.emit(`research:insight:${requestId}`, insight);
         }
       }
@@ -943,16 +1532,19 @@ ${sourceLabels.length > 1 && !parsedIntent.singleAlbum ? 'You may use source typ
       // Emit sources (after summary is complete)
       this.emit(`research:sources:${requestId}`, results);
 
-      // Emit complete response
+      // Emit complete response with enhanced content
       const finalResponse: ResearchResponse = {
         results,
-        summary: summaryText.replace(/```json[\s\S]*$/, '').trim(),
-        keyInsights: analysis.key_insights || [],
+        summary: enhancedSummary,
+        keyInsights: enhancedInsights,
       };
 
       this.emit(`research:complete:${requestId}`, finalResponse);
 
-      logger.debug(`[ResearchService] Streaming complete. Summary: ${summaryText.length} chars, Sources: ${results.length}`);
+      // Clean up content fetch promise
+      this.activeContentFetches.delete(requestId);
+
+      logger.debug(`[ResearchService] Streaming complete. Summary: ${summaryText.length} chars, Sources: ${results.length}, ContentFetched: ${fetchedContent.size}`);
 
     } catch (error: any) {
       logger.error(`[ResearchService] Streaming error:`, error.message);

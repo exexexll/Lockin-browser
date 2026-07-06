@@ -15,7 +15,7 @@
     "allowSyntheticDefaultImports": true,
     "downlevelIteration": true
   },
-  "include": ["src/main/**/*", "src/shared/**/*"],
-  "exclude": ["node_modules"]
+  "include": ["src/main/**/*"],
+  "exclude": ["node_modules", "src/main/services/multi-agent/test/**/*"]
 }
 

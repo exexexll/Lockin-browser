@@ -26,6 +26,7 @@ import {
   Check,
   AlertTriangle,
 } from 'lucide-react';
+import { useTheme } from '../hooks/useTheme';
 
 // Built-in extension interface
 interface BuiltInExtension {
@@ -107,6 +108,8 @@ type MainTab = 'builtin' | 'chrome';
 type ChromeView = 'installed' | 'webstore' | 'details';
 
 const ExtensionPanel: React.FC<ExtensionPanelProps> = ({ isOpen, onClose }) => {
+  const { accentColor } = useTheme();
+  
   // Main tab state
   const [mainTab, setMainTab] = useState<MainTab>('chrome');
   
@@ -1021,7 +1024,8 @@ const ExtensionPanel: React.FC<ExtensionPanelProps> = ({ isOpen, onClose }) => {
                           e.stopPropagation();
                           handleChromeInstall(ext.id);
                         }}
-                        className="px-3 py-1.5 text-xs bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg flex items-center gap-1.5 transition-colors flex-shrink-0"
+                        className="px-3 py-1.5 text-xs text-white rounded-lg flex items-center gap-1.5 transition-colors flex-shrink-0 hover:opacity-90"
+                        style={{ backgroundColor: accentColor }}
                       >
                         <Download className="w-3 h-3" />
                         Add
@@ -1078,7 +1082,8 @@ const ExtensionPanel: React.FC<ExtensionPanelProps> = ({ isOpen, onClose }) => {
             <p className="text-white/40 text-sm mb-4">Browse the Web Store to find extensions</p>
             <button
               onClick={() => setChromeView('webstore')}
-              className="px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg transition-colors"
+              className="px-4 py-2 text-white rounded-lg transition-colors hover:opacity-90"
+              style={{ backgroundColor: accentColor }}
             >
               Browse Web Store
             </button>
@@ -1192,7 +1197,8 @@ const ExtensionPanel: React.FC<ExtensionPanelProps> = ({ isOpen, onClose }) => {
                     </button>
                     <button
                       onClick={() => setChromeView('webstore')}
-                      className="flex items-center gap-2 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg transition-colors"
+                      className="flex items-center gap-2 px-4 py-2 text-white rounded-lg transition-colors hover:opacity-90"
+                      style={{ backgroundColor: accentColor }}
                     >
                       <Globe className="w-4 h-4" />
                       Web Store
@@ -1215,7 +1221,8 @@ const ExtensionPanel: React.FC<ExtensionPanelProps> = ({ isOpen, onClose }) => {
             {mainTab === 'builtin' && !selectedBuiltIn && (
               <button
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg transition-colors"
+                className="flex items-center gap-2 px-4 py-2 text-white rounded-lg transition-colors hover:opacity-90"
+                style={{ backgroundColor: accentColor }}
               >
                 <Plus className="w-4 h-4" />
                 Add Script
@@ -1358,7 +1365,8 @@ const ExtensionPanel: React.FC<ExtensionPanelProps> = ({ isOpen, onClose }) => {
                 <button
                   onClick={handleAddExtension}
                   disabled={!newExtName.trim() || !newExtCode.trim()}
-                  className="flex-1 px-4 py-3 bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl transition-colors"
+                  className="flex-1 px-4 py-3 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl transition-colors hover:opacity-90"
+                  style={{ backgroundColor: accentColor }}
                 >
                   Add Script
                 </button>
@@ -1418,7 +1426,8 @@ const ExtensionPanel: React.FC<ExtensionPanelProps> = ({ isOpen, onClose }) => {
       </button>
                 <button
                   onClick={handleGrantPermissions}
-                  className="flex-1 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg transition-colors"
+                  className="flex-1 px-4 py-2 text-white rounded-lg transition-colors hover:opacity-90"
+                  style={{ backgroundColor: accentColor }}
                 >
                   Allow
                 </button>

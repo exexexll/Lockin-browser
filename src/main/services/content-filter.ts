@@ -81,18 +81,108 @@ const ALWAYS_ALLOWED_PATTERNS = [
   /swisscows\.com\/web/i,
   /searx\./i, /searxng\./i, // Self-hosted search
   /neeva\.com\/search/i,
-  // Authentication
-  /\/login/i, /\/signin/i, /\/sign-in/i, /\/auth/i, /\/oauth/i,
-  /\/account/i, /\/register/i, /\/signup/i, /\/password/i,
-  /accounts\.google\.com/i, /login\.microsoftonline\.com/i,
-  // Productivity
+  
+  // Authentication & Sign-in pages - ALWAYS ALLOW (comprehensive)
+  /\/login/i, /\/signin/i, /\/sign-in/i, /\/sign_in/i,
+  /\/auth/i, /\/oauth/i, /\/oauth2/i,
+  /\/account/i, /\/register/i, /\/signup/i, /\/sign-up/i, /\/password/i,
+  /\/sso/i, /\/saml/i, /\/oidc/i, /\/authenticate/i,
+  /\/consent/i, /\/authorize/i, /\/verify/i, /\/confirm/i,
+  /\/2fa/i, /\/mfa/i, /\/otp/i, /\/security/i,
+  /\?.*redirect_uri=/i, /\?.*client_id=/i, /\?.*response_type=/i, // OAuth params
+  /\?.*state=/i, /\?.*nonce=/i, /\?.*scope=/i, // OAuth state
+  
+  // Google Auth - NEVER BLOCK (comprehensive)
+  /accounts\.google\.com/i, /accounts\.youtube\.com/i,
+  /google\.com\/accounts/i, /google\.com\/o\/oauth/i,
+  /googleapis\.com\/oauth/i, /googleapis\.com\/auth/i,
+  /gstatic\.com\/accounts/i, /gstatic\.com\/og\/_/i,
+  /google\.com\/ServiceLogin/i, /google\.com\/signin/i,
+  /google\.com\/CheckCookie/i, /google\.com\/_\/signin/i,
+  /google\.com\/recaptcha/i, /google\.com\/v3\/signin/i,
+  /content\.googleapis\.com/i, /securetoken\.googleapis\.com/i,
+  /identitytoolkit\.googleapis\.com/i,
+  /google\.com\/gsi/i, // Google Sign-In library
+  /myaccount\.google\.com/i,
+  
+  // Other major auth providers
+  /login\.microsoftonline\.com/i, /login\.live\.com/i, /login\.windows\.net/i,
+  /appleid\.apple\.com/i, /idmsa\.apple\.com/i,
+  /facebook\.com\/login/i, /facebook\.com\/dialog/i, /facebook\.com\/v\d+/i,
+  /api\.twitter\.com\/oauth/i, /twitter\.com\/i\/oauth/i, /x\.com\/i\/oauth/i,
+  /github\.com\/login/i, /github\.com\/sessions/i,
+  /auth0\.com/i, /okta\.com/i, /\.okta\.com/i, /onelogin\.com/i,
+  /clerk\./i, /supabase\./i, /firebase/i, /cognito/i,
+  /linkedin\.com\/oauth/i, /linkedin\.com\/uas/i,
+  /paypal\.com\/signin/i, /paypal\.com\/webapps\/auth/i,
+  /stripe\.com\/oauth/i, /checkout\.stripe\.com/i,
+  
+  // Productivity & Work Tools - ALWAYS ALLOW
   /docs\.google\.com/i, /drive\.google\.com/i, /mail\.google\.com/i,
   /outlook\.(live|office)\.com/i, /calendar\.google\.com/i,
   /notion\.so/i, /figma\.com/i, /canva\.com/i,
   /slack\.com/i, /teams\.microsoft\.com/i, /zoom\.us/i,
-  // Development
+  /asana\.com/i, /trello\.com/i, /monday\.com/i, /clickup\.com/i,
+  /airtable\.com/i, /basecamp\.com/i, /jira\.atlassian\.com/i,
+  /dropbox\.com/i, /box\.com/i, /onedrive\.live\.com/i,
+  /evernote\.com/i, /onenote\.com/i, /bear\.app/i,
+  /miro\.com/i, /lucidchart\.com/i, /whimsical\.com/i,
+  /loom\.com/i, /calendly\.com/i, /doodle\.com/i,
+  /hubspot\.com/i, /salesforce\.com/i, /zendesk\.com/i,
+  
+  // Development & Technical - ALWAYS ALLOW
   /github\.com/i, /gitlab\.com/i, /bitbucket\.org/i,
   /stackoverflow\.com/i, /stackexchange\.com/i,
+  /codepen\.io/i, /codesandbox\.io/i, /replit\.com/i,
+  /vercel\.com/i, /netlify\.com/i, /heroku\.com/i,
+  /aws\.amazon\.com/i, /console\.cloud\.google\.com/i, /azure\.microsoft\.com/i,
+  /docker\.com/i, /kubernetes\.io/i,
+  /npmjs\.com/i, /pypi\.org/i, /rubygems\.org/i,
+  /developer\./i, /docs\./i, /api\./i, /documentation\./i,
+  
+  // EDUCATION PLATFORMS - ALWAYS ALLOW
+  /coursera\.org/i, /edx\.org/i, /udemy\.com/i, /udacity\.com/i,
+  /khanacademy\.org/i, /brilliant\.org/i, /skillshare\.com/i,
+  /linkedin\.com\/learning/i, /pluralsight\.com/i, /codecademy\.com/i,
+  /freecodecamp\.org/i, /w3schools\.com/i, /tutorialspoint\.com/i,
+  /geeksforgeeks\.org/i, /hackerrank\.com/i, /leetcode\.com/i,
+  /datacamp\.com/i, /kaggle\.com/i, /towardsdatascience\.com/i,
+  /medium\.com/i, /dev\.to/i, /hashnode\.dev/i,
+  /masterclass\.com/i, /domestika\.org/i, /futurelearn\.com/i,
+  /mitocw\.mit\.edu/i, /ocw\.mit\.edu/i, /openlearning/i,
+  /class-central\.com/i, /alison\.com/i,
+  
+  // ACADEMIC & RESEARCH - ALWAYS ALLOW
+  /\.edu\//i, /\.edu$/i, // All .edu domains
+  /scholar\.google/i, /pubmed/i, /ncbi\.nlm\.nih\.gov/i,
+  /jstor\.org/i, /sciencedirect\.com/i, /springer\.com/i,
+  /nature\.com/i, /science\.org/i, /ieee\.org/i,
+  /researchgate\.net/i, /academia\.edu/i,
+  /arxiv\.org/i, /ssrn\.com/i, /semantic\.scholar/i,
+  /wolframalpha\.com/i, /mathway\.com/i, /symbolab\.com/i,
+  /desmos\.com/i, /geogebra\.org/i,
+  
+  // REFERENCE & LEARNING - ALWAYS ALLOW
+  /wikipedia\.org/i, /wikimedia\.org/i, /wiktionary\.org/i,
+  /britannica\.com/i, /dictionary\.com/i, /thesaurus\.com/i,
+  /cambridge\.org\/dictionary/i,
+  /investopedia\.com/i, /healthline\.com/i, /webmd\.com/i,
+  /mayoclinic\.org/i, /nih\.gov/i, /cdc\.gov/i,
+  
+  // NEWS & PROFESSIONAL MEDIA - ALWAYS ALLOW
+  /nytimes\.com/i, /wsj\.com/i, /economist\.com/i,
+  /bloomberg\.com/i, /reuters\.com/i, /apnews\.com/i,
+  /bbc\.com\/news/i, /npr\.org/i, /pbs\.org/i,
+  /techcrunch\.com/i, /wired\.com/i, /arstechnica\.com/i,
+  /theverge\.com/i, /engadget\.com/i,
+  /hbr\.org/i, /forbes\.com/i, /businessinsider\.com/i,
+  
+  // SCHOOL/UNIVERSITY SYSTEMS - ALWAYS ALLOW (pattern-based detection)
+  /\.(edu)([/]|$)/i,  // Any .edu domain
+  /\/(d2l|lms|courses?|modules?|assignments?|grades?|syllabus|enrollment|my-?courses?)\//i, // LMS URL patterns
+  /google\.com\/classroom/i, /classroom\.google\.com/i,
+  /quizlet\.com/i, /chegg\.com/i, /studyblue\.com/i,
+  /gradesource/i, /powerschool/i, /infinite\.campus/i,
   /developer\./i, /docs\./i, /api\./i,
   /mdn/i, /w3schools/i, /freecodecamp/i,
   // Education
@@ -100,11 +190,362 @@ const ALWAYS_ALLOWED_PATTERNS = [
   /khanacademy\.org/i, /brilliant\.org/i,
 ];
 
+export interface WhitelistEntry {
+  domain: string;
+  addedAt: number;
+  reason?: string;
+}
+
+export interface KeywordWhitelistEntry {
+  keyword: string;
+  addedAt: number;
+}
+
+// Optimization: Pre-compiled constants for isSearchEngine()
+const SEARCH_ENGINE_DOMAINS = [
+  'google.', 'bing.com', 'duckduckgo.com', 'yahoo.com', 'search.brave.com',
+  'ecosia.org', 'startpage.com', 'qwant.com', 'perplexity.ai', 'you.com',
+  'kagi.com', 'yandex.', 'baidu.com', 'naver.com', 'sogou.com',
+  'mojeek.com', 'swisscows.com', 'searx.', 'searxng.', 'neeva.com', 'metager.org'
+];
+
+const SEARCH_ENGINE_PATTERNS = [
+  /google\.[a-z.]+\/(search|webhp)/i,
+  /bing\.com\/search/i,
+  /duckduckgo\.com/i,
+  /search\.yahoo\.com/i,
+  /search\.brave\.com/i,
+  /ecosia\.org/i,
+  /startpage\.com/i,
+  /qwant\.com/i,
+  /perplexity\.ai/i,
+  /you\.com/i,
+  /kagi\.com/i,
+  /yandex\.[a-z]+/i,
+  /baidu\.com/i,
+  /naver\.com/i,
+  /sogou\.com/i,
+  /mojeek\.com/i,
+  /swisscows\.com/i,
+  /searx\./i, /searxng\./i,
+  /neeva\.com/i,
+  /metager\.org/i,
+];
+
+const SEARCH_QUERY_REGEX = /[?&](q|query|search_query|p|wd|word|text)=/i;
+
 export class ContentFilterService {
   private sessionContext: SessionContext | null = null;
+  private db: any = null; // Will be injected
+  
+  // Permanent whitelist (persisted)
+  private permanentWhitelist: Set<string> = new Set();
+  
+  // Whitelisted keywords (persisted) - content containing these keywords won't be blocked
+  private whitelistedKeywords: Set<string> = new Set();
+  
+  // Session-level unblocked domains (cleared when session ends)
+  private sessionUnblockedDomains: Set<string> = new Set();
+  
+  // Track if the current search query is relevant to the goal
+  private queryIsRelevant: boolean = true;
+  private currentSearchQuery: string = '';
+  
+  // Optimization: Cache for isSearchEngine results (cleared on session change)
+  private searchEngineCache: Map<string, boolean> = new Map();
+
+  setDatabase(db: any): void {
+    this.db = db;
+    this.loadWhitelist();
+    this.loadKeywordWhitelist();
+  }
+  
+  // Set whether the current search query is relevant to the goal
+  setQueryRelevance(isRelevant: boolean, query: string): void {
+    this.queryIsRelevant = isRelevant;
+    this.currentSearchQuery = query;
+    console.log(`[ContentFilter] Query relevance set: ${isRelevant ? 'RELEVANT' : 'OFF-TOPIC'} for "${query}"`);
+  }
+  
+  // Get query relevance info for filter script
+  getQueryRelevance(): { isRelevant: boolean; query: string } {
+    return { isRelevant: this.queryIsRelevant, query: this.currentSearchQuery };
+  }
+
+  // Default allowed domains - YouTube and music platforms
+  // These are allowed by default (no distraction alert) but video filtering still applies
+  private static readonly DEFAULT_ALLOWED_DOMAINS = [
+    'youtube.com',
+    'music.youtube.com',
+    'spotify.com',
+    'open.spotify.com',
+    'soundcloud.com',
+    'music.apple.com',
+    'tidal.com',
+    'deezer.com',
+    'pandora.com',
+    'bandcamp.com',
+  ];
+
+  private loadWhitelist(): void {
+    if (!this.db) {
+      console.log('[ContentFilter] loadWhitelist: No database available');
+      // Still initialize with defaults even without DB
+      this.permanentWhitelist = new Set(ContentFilterService.DEFAULT_ALLOWED_DOMAINS);
+      return;
+    }
+    try {
+      const saved = this.db.getSetting('content_whitelist');
+      console.log('[ContentFilter] Raw whitelist from DB:', JSON.stringify(saved));
+      
+      if (saved && Array.isArray(saved)) {
+        this.permanentWhitelist = new Set(saved.map((e: WhitelistEntry) => e.domain.toLowerCase()));
+      } else {
+        this.permanentWhitelist = new Set();
+      }
+      
+      // Always add default allowed domains (YouTube, music platforms)
+      for (const domain of ContentFilterService.DEFAULT_ALLOWED_DOMAINS) {
+        this.permanentWhitelist.add(domain);
+      }
+      
+      console.log('[ContentFilter] Loaded whitelist:', this.permanentWhitelist.size, 'domains:', Array.from(this.permanentWhitelist).join(', '));
+    } catch (e) {
+      console.error('[ContentFilter] Failed to load whitelist:', e);
+      this.permanentWhitelist = new Set(ContentFilterService.DEFAULT_ALLOWED_DOMAINS);
+    }
+  }
+
+  private saveWhitelist(): void {
+    if (!this.db) {
+      console.error('[ContentFilter] saveWhitelist: No database available!');
+      return;
+    }
+    try {
+      const entries: WhitelistEntry[] = Array.from(this.permanentWhitelist).map(domain => ({
+        domain,
+        addedAt: Date.now(),
+      }));
+      console.log('[ContentFilter] Saving whitelist to DB:', entries.length, 'domains:', entries.map(e => e.domain).join(', '));
+      this.db.setSetting('content_whitelist', entries);
+      console.log('[ContentFilter] Whitelist saved successfully');
+    } catch (e) {
+      console.error('[ContentFilter] Failed to save whitelist:', e);
+    }
+  }
+
+  // ===== KEYWORD WHITELIST =====
+  
+  private loadKeywordWhitelist(): void {
+    if (!this.db) return;
+    try {
+      const saved = this.db.getSetting('keyword_whitelist');
+      if (saved && Array.isArray(saved)) {
+        this.whitelistedKeywords = new Set(saved.map((e: KeywordWhitelistEntry) => e.keyword.toLowerCase()));
+      } else {
+        this.whitelistedKeywords = new Set();
+      }
+      console.log('[ContentFilter] Loaded keyword whitelist:', this.whitelistedKeywords.size, 'keywords');
+    } catch (e) {
+      console.error('[ContentFilter] Failed to load keyword whitelist:', e);
+    }
+  }
+
+  private saveKeywordWhitelist(): void {
+    if (!this.db) return;
+    try {
+      const entries: KeywordWhitelistEntry[] = Array.from(this.whitelistedKeywords).map(keyword => ({
+        keyword,
+        addedAt: Date.now(),
+      }));
+      this.db.setSetting('keyword_whitelist', entries);
+    } catch (e) {
+      console.error('[ContentFilter] Failed to save keyword whitelist:', e);
+    }
+  }
+
+  addKeywordToWhitelist(keyword: string): boolean {
+    const normalized = keyword.toLowerCase().trim();
+    if (!normalized || normalized.length < 2) return false;
+    
+    this.whitelistedKeywords.add(normalized);
+    this.saveKeywordWhitelist();
+    console.log('[ContentFilter] Added keyword to whitelist:', normalized);
+    return true;
+  }
+
+  removeKeywordFromWhitelist(keyword: string): boolean {
+    const normalized = keyword.toLowerCase().trim();
+    if (!normalized) return false;
+    
+    this.whitelistedKeywords.delete(normalized);
+    this.saveKeywordWhitelist();
+    console.log('[ContentFilter] Removed keyword from whitelist:', normalized);
+    return true;
+  }
+
+  getKeywordWhitelist(): string[] {
+    return Array.from(this.whitelistedKeywords).sort();
+  }
+
+  // Check if content contains any whitelisted keyword
+  containsWhitelistedKeyword(text: string): boolean {
+    console.log(`[ContentFilter] containsWhitelistedKeyword: checking "${text.substring(0, 60)}" against [${Array.from(this.whitelistedKeywords).join(', ')}]`);
+    
+    if (!text || this.whitelistedKeywords.size === 0) {
+      console.log(`[ContentFilter] containsWhitelistedKeyword: SKIP - empty text or no keywords`);
+      return false;
+    }
+    const lowerText = text.toLowerCase();
+    
+    for (const keyword of this.whitelistedKeywords) {
+      if (lowerText.includes(keyword)) {
+        console.log(`[ContentFilter] Content contains whitelisted keyword: "${keyword}" - ALLOWING`);
+        return true;
+      }
+    }
+    console.log(`[ContentFilter] containsWhitelistedKeyword: no match found`);
+    return false;
+  }
+
+  // ===== DOMAIN WHITELIST MANAGEMENT =====
+  
+  addToWhitelist(domain: string): boolean {
+    console.log(`[ContentFilter] addToWhitelist called with: "${domain}"`);
+    const normalized = this.normalizeDomain(domain);
+    console.log(`[ContentFilter] Normalized domain: "${normalized}"`);
+    
+    if (!normalized) {
+      console.log(`[ContentFilter] addToWhitelist FAILED - could not normalize`);
+      return false;
+    }
+    
+    this.permanentWhitelist.add(normalized);
+    console.log(`[ContentFilter] Whitelist now has: [${Array.from(this.permanentWhitelist).join(', ')}]`);
+    this.saveWhitelist();
+    console.log('[ContentFilter] Added to whitelist:', normalized);
+    return true;
+  }
+
+  removeFromWhitelist(domain: string): boolean {
+    const normalized = this.normalizeDomain(domain);
+    if (!normalized) return false;
+    
+    this.permanentWhitelist.delete(normalized);
+    this.saveWhitelist();
+    console.log('[ContentFilter] Removed from whitelist:', normalized);
+    return true;
+  }
+
+  getWhitelist(): string[] {
+    return Array.from(this.permanentWhitelist).sort();
+  }
+
+  // Helper: Check if domain matches any in a Set (with subdomain support)
+  private isDomainInSet(domain: string, domainSet: Set<string>): boolean {
+    if (!domain) return false;
+    
+    // Direct match (most common case - O(1))
+    if (domainSet.has(domain)) return true;
+    
+    // Subdomain check - only if direct match failed
+    // e.g., "mail.google.com" matches whitelist "google.com"
+    for (const entry of domainSet) {
+      if (domain.endsWith('.' + entry)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  isWhitelisted(url: string): boolean {
+    try {
+      const domain = this.normalizeDomain(url);
+      console.log(`[ContentFilter] isWhitelisted check: url="${url.substring(0, 60)}" -> domain="${domain}", whitelist=[${Array.from(this.permanentWhitelist).join(', ')}]`);
+      
+      if (!domain) {
+        console.log(`[ContentFilter] isWhitelisted: FAILED - could not normalize domain`);
+        return false;
+      }
+      
+      const result = this.isDomainInSet(domain, this.permanentWhitelist);
+      console.log(`[ContentFilter] isWhitelisted result: ${result}`);
+      return result;
+    } catch (e) {
+      console.error('[ContentFilter] isWhitelisted error:', e);
+      return false;
+    }
+  }
+
+  // ===== SESSION UNBLOCK =====
+  
+  unblockForSession(url: string): boolean {
+    const domain = this.normalizeDomain(url);
+    if (!domain) return false;
+    
+    this.sessionUnblockedDomains.add(domain);
+    console.log('[ContentFilter] Unblocked for session:', domain);
+    return true;
+  }
+
+  isUnblockedForSession(url: string): boolean {
+    try {
+      const domain = this.normalizeDomain(url);
+      return this.isDomainInSet(domain!, this.sessionUnblockedDomains);
+    } catch {
+      return false;
+    }
+  }
+
+  clearSessionUnblocks(): void {
+    this.sessionUnblockedDomains.clear();
+    console.log('[ContentFilter] Cleared session unblocks');
+  }
+  
+  // Combined check for efficiency
+  isAllowed(url: string): boolean {
+    return this.isWhitelisted(url) || this.isUnblockedForSession(url);
+  }
+
+  private normalizeDomain(urlOrDomain: string): string | null {
+    try {
+      let domain = urlOrDomain.toLowerCase().trim();
+      
+      // If it looks like a URL, extract domain
+      if (domain.includes('://')) {
+        domain = new URL(domain).hostname;
+      }
+      
+      // Remove www prefix
+      if (domain.startsWith('www.')) {
+        domain = domain.substring(4);
+      }
+      
+      return domain || null;
+    } catch {
+      return null;
+    }
+  }
 
   setSessionContext(context: SessionContext | null): void {
     this.sessionContext = context;
+    console.log(`[ContentFilter] Session context set: ${context ? `"${context.goal}"` : 'null'}`);
+    // Clear session unblocks when session changes
+    if (!context) {
+      this.clearSessionUnblocks();
+    }
+    // Reset query relevance for new session
+    this.queryIsRelevant = true;
+    this.currentSearchQuery = '';
+    // Clear search engine cache on session change
+    this.searchEngineCache.clear();
+    // Always reload whitelists from DB when session context changes to ensure consistency
+    this.loadWhitelist();
+    this.loadKeywordWhitelist();
+  }
+
+  getSessionContext(): SessionContext | null {
+    return this.sessionContext;
   }
 
   /**
@@ -113,6 +554,39 @@ export class ContentFilterService {
    */
   checkUrlPreNavigation(url: string): FilterResult {
     const lowerUrl = url.toLowerCase();
+    
+    // PRIORITY 1: Check permanent whitelist - NEVER block whitelisted sites
+    if (this.isWhitelisted(url)) {
+      return {
+        shouldBlock: false,
+        reason: 'Site is on your whitelist',
+        suggestion: '',
+        confidence: 1.0,
+        layer: 'url',
+      };
+    }
+
+    // PRIORITY 2: Check session unblocks
+    if (this.isUnblockedForSession(url)) {
+      return {
+        shouldBlock: false,
+        reason: 'Unblocked for this session',
+        suggestion: '',
+        confidence: 1.0,
+        layer: 'url',
+      };
+    }
+    
+    // PRIORITY 3: Check if URL contains whitelisted keywords (e.g., search queries)
+    if (this.containsWhitelistedKeyword(lowerUrl)) {
+      return {
+        shouldBlock: false,
+        reason: 'URL contains whitelisted keyword',
+        suggestion: '',
+        confidence: 1.0,
+        layer: 'url',
+      };
+    }
     
     // Always allow certain patterns
     if (ALWAYS_ALLOWED_PATTERNS.some(pattern => pattern.test(url))) {
@@ -139,7 +613,7 @@ export class ContentFilterService {
     const goalLower = this.sessionContext.goal.toLowerCase();
     const keywords = this.sessionContext.keywords;
 
-    // Check always blocked
+    // Check always blocked (unless whitelisted - already checked above)
     for (const domain of ALWAYS_BLOCKED_DOMAINS) {
       if (lowerUrl.includes(domain)) {
         return {
@@ -232,94 +706,166 @@ export class ContentFilterService {
    * Supports: Google, Bing, DuckDuckGo, Yahoo, Brave, Ecosia, Startpage, Qwant, Yandex, Baidu, Perplexity
    * Covers: organic, sponsored, products, people also ask, videos, images, related searches
    */
-  generateSearchFilterScript(distractingDomains: string[]): string {
+  generateSearchFilterScript(distractingDomains: string[], whitelistedDomains: string[] = []): string {
+    const queryRelevance = this.getQueryRelevance();
     return `
 (function() {
   'use strict';
   
   const BLOCKED_DOMAINS = ${JSON.stringify(distractingDomains)};
-  const BLOCKED_KEYWORDS = ${JSON.stringify(this.sessionContext?.keywords || [])};
-  const STYLE_ID = 'lockin-search-filter-styles';
+  const WHITELISTED_DOMAINS = ${JSON.stringify(this.getWhitelist())};
+  const SESSION_UNBLOCKED = ${JSON.stringify(Array.from(this.sessionUnblockedDomains))};
+  const SESSION_GOAL = ${JSON.stringify(this.sessionContext?.goal || '')};
+  const SESSION_CONTEXT = ${JSON.stringify(this.sessionContext?.context || '')};
+  const SESSION_KEYWORDS = ${JSON.stringify(this.sessionContext?.keywords || [])};
+  const QUERY_IS_RELEVANT = ${JSON.stringify(queryRelevance.isRelevant)};
+  const CURRENT_QUERY = ${JSON.stringify(queryRelevance.query)};
+  const STYLE_ID = 'lockin-search-filter-styles-v2';
   const host = window.location.hostname.toLowerCase();
   
-  // Inject styles
+  // Extract meaningful words from goal for semantic matching
+  const GOAL_WORDS = (SESSION_GOAL + ' ' + SESSION_CONTEXT).toLowerCase()
+    .split(/\\s+/)
+    .filter(w => w.length > 3)
+    .filter(w => !['the', 'and', 'for', 'that', 'this', 'with', 'from', 'have', 'been', 'will', 'would', 'could', 'should', 'about', 'into', 'more', 'some', 'what', 'when', 'where', 'which', 'their', 'there', 'these', 'those', 'your', 'also'].includes(w));
+  
+  // Check if domain is whitelisted or session-unblocked
+  function isDomainAllowed(href) {
+    if (!href) return false;
+    try {
+      const url = new URL(href);
+      const domain = url.hostname.replace('www.', '').toLowerCase();
+      
+      // Check whitelist
+      for (const w of WHITELISTED_DOMAINS) {
+        if (domain === w || domain.endsWith('.' + w)) return true;
+      }
+      // Check session unblocks
+      for (const u of SESSION_UNBLOCKED) {
+        if (domain === u || domain.endsWith('.' + u)) return true;
+      }
+    } catch {}
+    return false;
+  }
+  
+  // Remove old styles if present
+  const oldStyle = document.getElementById('lockin-search-filter-styles');
+  if (oldStyle) oldStyle.remove();
+  
+  // Inject unified styles
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = \`
-      .lockin-hidden-result {
+      /* ===== UNIFIED BLUR EFFECT FOR ALL SEARCH ENGINES ===== */
+      .lockin-blurred {
         position: relative !important;
-        opacity: 0.06 !important;
-        filter: blur(8px) grayscale(100%) !important;
-        transform: scale(0.98) !important;
-        transition: all 0.3s ease !important;
-        pointer-events: none !important;
-        user-select: none !important;
-        max-height: 60px !important;
         overflow: hidden !important;
       }
       
-      .lockin-hidden-result::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.6);
-        z-index: 10;
-        pointer-events: none;
+      .lockin-blurred > * {
+        filter: blur(8px) grayscale(80%) !important;
+        opacity: 0.15 !important;
+        transition: all 0.3s ease !important;
+        pointer-events: none !important;
+        user-select: none !important;
       }
       
-      .lockin-hidden-result::after {
-        content: '🔒 Off-topic';
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-        color: white;
-        padding: 6px 14px;
-        border-radius: 16px;
-        font-size: 11px;
-        font-weight: 600;
-        z-index: 20;
-        white-space: nowrap;
-        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
-        pointer-events: none;
+      .lockin-blurred:hover > * {
+        filter: blur(4px) grayscale(50%) !important;
+        opacity: 0.35 !important;
       }
       
-      .lockin-hidden-result:hover {
-        opacity: 0.25 !important;
-        filter: blur(3px) grayscale(60%) !important;
-        max-height: none !important;
+      /* Overlay with unblock option - subtle and minimal */
+      .lockin-blur-overlay {
+        position: absolute !important;
+        inset: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        z-index: 100 !important;
+        border-radius: 8px !important;
+        min-height: 50px !important;
+        pointer-events: none !important;
       }
       
-      /* Sponsored/Ad specific - more aggressive hide */
-      .lockin-hidden-sponsored {
+      .lockin-blur-label {
+        display: flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        color: rgba(255,255,255,0.7) !important;
+        font-size: 10px !important;
+        font-weight: 500 !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+        padding: 4px 8px !important;
+        background: rgba(30, 30, 46, 0.9) !important;
+        border: 1px solid rgba(99, 102, 241, 0.2) !important;
+        border-radius: 6px !important;
+        backdrop-filter: blur(4px) !important;
+        -webkit-backdrop-filter: blur(4px) !important;
+      }
+      
+      .lockin-blur-actions {
+        display: flex !important;
+        gap: 4px !important;
+        align-items: center !important;
+        margin-top: 4px !important;
+        pointer-events: auto !important;
+      }
+      
+      .lockin-unblock-btn {
+        padding: 2px 5px !important;
+        font-size: 9px !important;
+        color: rgba(255,255,255,0.4) !important;
+        background: transparent !important;
+        border: none !important;
+        cursor: pointer !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+        transition: color 0.15s ease !important;
+        pointer-events: auto !important;
+      }
+      
+      .lockin-unblock-btn:hover {
+        color: rgba(255,255,255,0.8) !important;
+      }
+      
+      .lockin-unblock-btn.lockin-allow-btn {
+        color: rgba(74, 222, 128, 0.35) !important;
+      }
+      
+      .lockin-unblock-btn.lockin-allow-btn:hover {
+        color: rgba(74, 222, 128, 0.8) !important;
+      }
+      
+      .lockin-btn-sep {
+        color: rgba(255,255,255,0.15) !important;
+        font-size: 9px !important;
+      }
+      
+      /* Sponsored/Ads - completely hidden */
+      .lockin-hidden-ad {
         display: none !important;
       }
       
-      /* Product grid items */
-      .lockin-hidden-product {
-        opacity: 0.08 !important;
-        filter: blur(6px) grayscale(100%) !important;
-      }
-      
+      /* Stats banner */
       .lockin-filter-banner {
-        position: fixed;
-        bottom: 20px;
-        right: 20px;
-        background: linear-gradient(135deg, #1e1e2e 0%, #2d2d3d 100%);
-        border: 1px solid rgba(99, 102, 241, 0.3);
-        border-radius: 12px;
-        padding: 12px 16px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        font-size: 13px;
-        color: #e2e8f0;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-        z-index: 10000;
-        animation: lockinSlideIn 0.3s ease;
+        position: fixed !important;
+        bottom: 20px !important;
+        right: 20px !important;
+        background: linear-gradient(135deg, #1e1e2e 0%, #2d2d3d 100%) !important;
+        border: 1px solid rgba(99, 102, 241, 0.3) !important;
+        border-radius: 12px !important;
+        padding: 10px 14px !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+        font-size: 12px !important;
+        color: #e2e8f0 !important;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4) !important;
+        z-index: 10000 !important;
+        animation: lockinSlideIn 0.3s ease !important;
       }
       
       @keyframes lockinSlideIn {
@@ -328,62 +874,226 @@ export class ContentFilterService {
       }
       
       .lockin-filter-banner-icon {
-        width: 24px;
-        height: 24px;
-        background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-        border-radius: 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        width: 20px !important;
+        height: 20px !important;
+        background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%) !important;
+        border-radius: 5px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-size: 10px !important;
       }
       
       .lockin-filter-details {
-        font-size: 10px;
-        color: rgba(255,255,255,0.5);
-        margin-top: 2px;
+        font-size: 10px !important;
+        color: rgba(255,255,255,0.5) !important;
+        margin-top: 2px !important;
       }
     \`;
     document.head.appendChild(style);
   }
   
-  let stats = { organic: 0, sponsored: 0, products: 0, videos: 0, other: 0 };
+  // Stats computed from DOM in countBlurred()
+  let unblockedThisPage = new Set(); // Track domains unblocked during this page view
   
-  function shouldHide(text, href) {
-    const lowerText = (text || '').toLowerCase();
-    const lowerHref = (href || '').toLowerCase();
+  // Helper to safely extract domain from URL
+  function extractDomain(href) {
+    if (!href || typeof href !== 'string') return null;
+    try {
+      // Handle relative URLs
+      if (href.startsWith('/') || !href.includes('://')) {
+        return null; // Can't extract domain from relative URL
+      }
+      return new URL(href).hostname.replace('www.', '').toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+  
+  // Apply blur effect with unblock button
+  function applyBlur(element, href, type) {
+    if (!element || element.classList.contains('lockin-blurred')) return;
     
-    // Check blocked domains
-    if (BLOCKED_DOMAINS.some(domain => lowerHref.includes(domain.toLowerCase()))) {
-      return true;
+    const domain = extractDomain(href);
+    
+    element.classList.add('lockin-blurred');
+    element.setAttribute('data-type', type || 'other');
+    element.style.position = 'relative';
+    
+    // Create overlay
+    const overlay = document.createElement('div');
+    overlay.className = 'lockin-blur-overlay';
+    
+    // Label
+    const label = document.createElement('div');
+    label.className = 'lockin-blur-label';
+    label.innerHTML = '🔒 Off-topic';
+    overlay.appendChild(label);
+    
+    // Only show buttons if we have a valid domain - very subtle text links
+    if (domain) {
+      const btnContainer = document.createElement('div');
+      btnContainer.className = 'lockin-blur-actions';
+      
+      // "view" button
+      const btn = document.createElement('button');
+      btn.className = 'lockin-unblock-btn';
+      btn.textContent = 'view';
+      btn.title = 'View this result';
+      btn.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        element.classList.remove('lockin-blurred');
+        overlay.remove();
+        unblockedThisPage.add(domain);
+        try {
+          var stored = JSON.parse(sessionStorage.getItem('__lockin_unblocked__') || '[]');
+          if (stored.indexOf(domain) === -1 && stored.length < 100) {
+            stored.push(domain);
+            sessionStorage.setItem('__lockin_unblocked__', JSON.stringify(stored));
+          }
+        } catch(ex) {}
+        console.log('__LOCKIN_UNBLOCK_SESSION__' + domain);
+      };
+      btnContainer.appendChild(btn);
+      
+      // Separator dot
+      var sep = document.createElement('span');
+      sep.className = 'lockin-btn-sep';
+      sep.textContent = '·';
+      btnContainer.appendChild(sep);
+      
+      // "allow" button - permanently whitelist
+      var whitelistBtn = document.createElement('button');
+      whitelistBtn.className = 'lockin-unblock-btn lockin-allow-btn';
+      whitelistBtn.textContent = 'allow';
+      whitelistBtn.title = 'Always allow ' + domain;
+      whitelistBtn.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        element.classList.remove('lockin-blurred');
+        overlay.remove();
+        unblockedThisPage.add(domain);
+        console.log('__LOCKIN_ADD_WHITELIST__' + domain);
+      };
+      btnContainer.appendChild(whitelistBtn);
+      
+      overlay.appendChild(btnContainer);
     }
     
-    // Check if UNRELATED to session keywords (if no keywords match, might be off-topic)
-    // But don't block if text is empty
-    if (BLOCKED_KEYWORDS.length > 0 && text && text.length > 10) {
-      const hasKeyword = BLOCKED_KEYWORDS.some(kw => lowerText.includes(kw.toLowerCase()));
-      // Only consider blocking if clearly entertainment-related
-      const entertainmentKeywords = ['game', 'gaming', 'movie', 'film', 'music', 'song', 'celebrity', 
-        'gossip', 'meme', 'funny', 'viral', 'tiktok', 'instagram', 'snapchat', 'dating'];
-      const isEntertainment = entertainmentKeywords.some(ek => lowerText.includes(ek));
-      if (!hasKeyword && isEntertainment) {
+    element.appendChild(overlay);
+  }
+  
+  // Load previously unblocked domains from sessionStorage
+  try {
+    const stored = JSON.parse(sessionStorage.getItem('__lockin_unblocked__') || '[]');
+    stored.forEach(function(d) { unblockedThisPage.add(d); });
+  } catch {}
+  
+  // Check if text content relates to goal
+  function isRelatedToGoal(text) {
+    if (!text || GOAL_WORDS.length === 0) return false;
+    const lowerText = text.toLowerCase();
+    return GOAL_WORDS.some(function(w) { return lowerText.includes(w); });
+  }
+  
+  function shouldHide(text, href, sectionType) {
+    const lowerText = (text || '').toLowerCase();
+    const lowerHref = (href || '').toLowerCase();
+    const domain = extractDomain(href);
+    const section = (sectionType || '').toLowerCase();
+    
+    // PRIORITY 1: Check if domain is whitelisted or session-unblocked (from main process)
+    if (isDomainAllowed(href)) {
+      return false;
+    }
+    
+    // PRIORITY 2: Check if user unblocked this domain on this page (local)
+    if (domain && unblockedThisPage.has(domain)) {
+      return false;
+    }
+    
+    // SECTION-AWARE SMART FILTERING
+    // News section: Almost always allow (valuable for research)
+    if (section === 'news' || section === 'top_stories') {
+      // Only block if it's from a tabloid/gossip blocked domain
+      if (BLOCKED_DOMAINS.some(function(d) { return lowerHref.includes(d.toLowerCase()); })) {
+      return true;
+      }
+      return false; // Allow news by default
+    }
+    
+    // Image section: Always allow (reference material)
+    if (section === 'images' || section === 'image') {
+      return false;
+    }
+    
+    // Video section (including shorts): Allow if potentially relevant
+    if (section === 'video' || section === 'videos' || section === 'short_video' || section === 'shorts') {
+      // Allow if content seems related to goal
+      if (isRelatedToGoal(text)) {
+        return false;
+      }
+      // Allow educational video indicators
+      if (/tutorial|how to|learn|guide|explained|course|lesson|lecture/i.test(lowerText)) {
+        return false;
+      }
+      // Only block pure entertainment video signals
+      if (/full movie|stream free|watch online|funny compilation|prank|react video/i.test(lowerText)) {
         return true;
+      }
+      // Default: allow videos (let AI decide if not obviously entertainment)
+      return false;
+    }
+    
+    // Shopping/Products section: BLOCK unless goal involves shopping
+    if (section === 'products' || section === 'shopping' || section === 'product') {
+      const goalNeedsShopping = /shop|buy|price|deal|purchase|product|amazon|store/i.test(SESSION_GOAL);
+      if (!goalNeedsShopping) {
+        return true; // Block shopping
       }
     }
     
+    // Sponsored/Ads: BLOCK
+    if (section === 'sponsored' || section === 'ads') {
+      return true;
+    }
+    
+    // Check blocked domains - always block explicitly banned sites
+    if (lowerHref && BLOCKED_DOMAINS.some(function(d) { return lowerHref.includes(d.toLowerCase()); })) {
+      return true;
+    }
+    
+    // SIMPLIFIED: Let the AI handle all relevance filtering
+    // This heuristic layer ONLY blocks known entertainment domains (already handled above)
+    // and obvious entertainment signals
+    
+    // Only block OBVIOUS entertainment that has clear signals
+    const strongEntertainmentSignals = ['watch free', 'full movie', 'stream online', 'celebrity gossip', 
+      'viral video', 'trending meme', 'funny compilation', 'dating tips', 'hookup', 'hot singles',
+      'netflix', 'hulu', 'twitch stream'];
+    // Note: removed 'tiktok' from signals - shorts can be educational
+    if (strongEntertainmentSignals.some(function(sig) { return lowerText.includes(sig) || lowerHref.includes(sig); })) {
+      return true; // Obvious entertainment - hide
+    }
+    
+    // DEFAULT: Don't hide - let the AI decide relevance
     return false;
   }
   
   // Get search engine specific selectors
   function getSelectors() {
-    // Google
+    // Google - Updated selectors for 2024/2025
     if (host.includes('google.')) {
       return {
-        ads: '[data-text-ad], .commercial-unit-desktop-top, .ads-ad, .uEierd',
-        products: '.sh-dgr__grid-result, .commercial-unit-desktop-rhs .pla-unit, [data-docid], .sh-pr__product-results-grid .sh-dgr__content',
-        peopleAlsoAsk: '[data-sgrd], .related-question-pair, [jsname="yEVEwb"]',
-        organic: '#search .g, #rso > div > div.g, div.MjjYud, [data-sokoban-container]',
-        videos: '[data-vid], .RzdJxc, .mC5x3c',
-        related: '.k8XOCe, [data-attrid*="things_to_know"], .AJLUJb a'
+        ads: '[data-text-ad], .commercial-unit-desktop-top, .ads-ad, .uEierd, [data-hveid][data-ved] .mnr-c, .CnP9N',
+        products: '.sh-dgr__grid-result, .commercial-unit-desktop-rhs .pla-unit, [data-docid], .sh-pr__product-results-grid .sh-dgr__content, .pla-unit',
+        peopleAlsoAsk: '[data-sgrd], .related-question-pair, [jsname="yEVEwb"], .wQiwMc',
+        organic: '#search .g:not(.mnr-c), #rso > div > div.g, div.MjjYud:not(:has(.mnr-c)), [data-sokoban-container], .hlcw0c, .N54PNb',
+        videos: '[data-vid], .RzdJxc, .mC5x3c, .dXiKIc',
+        news: '.SoaBEf, .WlydOe, .IBr9hb, .JJZKK, [data-hveid] article, .ftSUBd',
+        images: '.ivg-i, [jsname="N9Xkfe"]',
+        related: '.k8XOCe, [data-attrid*="things_to_know"], .AJLUJb a, .s75CSd a'
       };
     }
     // Bing
@@ -394,18 +1104,22 @@ export class ContentFilterService {
         peopleAlsoAsk: '.df_alsoAsk, .b_expansion',
         organic: 'li.b_algo, .b_algo',
         videos: '.mc_vtvc, .b_vidAns',
+        news: '.news-card, .b_news, .b_nwsTpM',
+        images: '.imgpt, .cico',
         related: '.b_rs a, .b_rrsr a'
       };
     }
-    // DuckDuckGo
+    // DuckDuckGo - Updated selectors for 2024/2025
     if (host.includes('duckduckgo.com')) {
       return {
-        ads: '.badge--ad, .result--ad',
-        products: '.product-sponsored',
-        peopleAlsoAsk: '.related-searches',
-        organic: 'article[data-testid="result"], .result, .nrn-react-div',
-        videos: '.module--carousel',
-        related: '.related-searches__item'
+        ads: '.badge--ad, .result--ad, [data-testid="ad-result"]',
+        products: '.product-sponsored, [data-testid="product-result"]',
+        peopleAlsoAsk: '.related-searches, [data-testid="related-searches"]',
+        organic: 'article[data-testid="result"], .result:not(.result--ad), .nrn-react-div, li[data-layout="organic"]',
+        videos: '.module--carousel, [data-testid="video-result"]',
+        news: '.module--news, [data-testid="news-result"]',
+        images: '.module--images, [data-testid="images"]',
+        related: '.related-searches__item, [data-testid="related-search-item"]'
       };
     }
     // Yahoo
@@ -416,6 +1130,8 @@ export class ContentFilterService {
         peopleAlsoAsk: '.also-try',
         organic: '.algo, .dd.algo, .Sr',
         videos: '.video-results',
+        news: '.news-stream, .news-sr',
+        images: '.image-results',
         related: '.also-try a'
       };
     }
@@ -430,15 +1146,15 @@ export class ContentFilterService {
         related: '.related-search a, .suggested a'
       };
     }
-    // Ecosia
+    // Ecosia - Updated selectors for 2024/2025
     if (host.includes('ecosia.org')) {
       return {
-        ads: '.ad-result, .result--ad',
-        products: '',
-        peopleAlsoAsk: '',
-        organic: '.result, .web-result, article.result__body',
-        videos: '.video-result',
-        related: '.related-searches a'
+        ads: '.ad-result, .result--ad, [data-test-id="ad-result"], section.ads-wrapper article, .mainline-top article[data-ad]',
+        products: '.shopping-result',
+        peopleAlsoAsk: '.related-searches',
+        organic: '.result, .web-result, article.result__body, .mainline article:not([data-ad]), [data-test-id="mainline-result-web"], .mainline-results article, section.mainline article',
+        videos: '.video-result, .video-carousel article',
+        related: '.related-searches a, .related-search-query'
       };
     }
     // Startpage
@@ -531,11 +1247,21 @@ export class ContentFilterService {
   
   const selectors = getSelectors();
   
+  // Track total blurred items for accurate banner (not reset on re-run)
+  function countBlurred() {
+    return {
+      organic: document.querySelectorAll('.lockin-blurred[data-type="organic"]').length,
+      sponsored: document.querySelectorAll('.lockin-hidden-ad').length,
+      products: document.querySelectorAll('.lockin-blurred[data-type="products"]').length,
+      videos: document.querySelectorAll('.lockin-blurred[data-type="videos"]').length,
+      other: document.querySelectorAll('.lockin-blurred[data-type="other"]').length
+    };
+  }
+  
   // Async filter from top to bottom
   async function filterResultsAsync() {
-    stats = { organic: 0, sponsored: 0, products: 0, videos: 0, other: 0 };
     
-    // 1. SPONSORED ADS (highest priority - filter first)
+    // 1. SPONSORED ADS (highest priority - completely hide, no unblock option)
     if (selectors.ads) {
       document.querySelectorAll(selectors.ads).forEach(el => {
       if (el.classList.contains('lockin-processed')) return;
@@ -543,9 +1269,8 @@ export class ContentFilterService {
       
       const link = el.querySelector('a[href]');
       const text = el.innerText || '';
-      if (shouldHide(text, link?.href)) {
-        el.classList.add('lockin-hidden-sponsored');
-        stats.sponsored++;
+      if (shouldHide(text, link?.href, 'sponsored')) {
+          el.classList.add('lockin-hidden-ad');
       }
     });
     }
@@ -561,9 +1286,9 @@ export class ContentFilterService {
       const link = el.querySelector('a[href]');
         const title = el.querySelector('h3, h2, [role="heading"]');
       const text = title?.innerText || el.innerText || '';
-      if (shouldHide(text, link?.href)) {
-        el.classList.add('lockin-hidden-product');
-        stats.products++;
+        const href = link?.href || '';
+        if (shouldHide(text, href, 'products')) {
+          applyBlur(el, href, 'products');
       }
     });
     }
@@ -577,16 +1302,17 @@ export class ContentFilterService {
       el.classList.add('lockin-processed');
       
         const question = el.querySelector('[role="button"], h3, h4')?.innerText || el.innerText || '';
-      if (shouldHide(question, '')) {
-        el.classList.add('lockin-hidden-result');
-        stats.other++;
+        const link = el.querySelector('a[href]');
+        const href = link?.href || '';
+        if (shouldHide(question, href, 'people_ask')) {
+          applyBlur(el, href, 'other');
       }
     });
     }
     
     await new Promise(r => setTimeout(r, 10));
     
-    // 4. ORGANIC RESULTS (process from top to bottom)
+    // 4. ORGANIC RESULTS (process from top to bottom) - with unblock option
     if (selectors.organic) {
       const organicResults = document.querySelectorAll(selectors.organic);
     for (let i = 0; i < organicResults.length; i++) {
@@ -600,9 +1326,8 @@ export class ContentFilterService {
       const text = (title?.innerText || '') + ' ' + (snippet?.innerText || '');
         const href = link?.href || link?.getAttribute('href') || '';
       
-        if (shouldHide(text, href)) {
-        result.classList.add('lockin-hidden-result');
-        stats.organic++;
+        if (shouldHide(text, href, 'organic')) {
+          applyBlur(result, href, 'organic');
       }
       
       // Yield every 5 results
@@ -612,7 +1337,7 @@ export class ContentFilterService {
     
     await new Promise(r => setTimeout(r, 10));
     
-    // 5. VIDEO RESULTS
+    // 5. VIDEO RESULTS - with unblock option
     if (selectors.videos) {
       document.querySelectorAll(selectors.videos).forEach(el => {
       if (el.classList.contains('lockin-processed')) return;
@@ -620,23 +1345,25 @@ export class ContentFilterService {
       
       const link = el.querySelector('a[href]');
         const title = el.querySelector('[role="heading"], h3, h4, .title')?.innerText || el.innerText || '';
-      if (shouldHide(title, link?.href)) {
-        el.classList.add('lockin-hidden-result');
-        stats.videos++;
+        const href = link?.href || '';
+        // Detect if it's a YouTube Short
+        const isShort = href.includes('/shorts/');
+        if (shouldHide(title, href, isShort ? 'short_video' : 'videos')) {
+          applyBlur(el, href, 'videos');
       }
     });
     }
     
-    // 6. RELATED SEARCHES / THINGS TO KNOW
+    // 6. RELATED SEARCHES / THINGS TO KNOW - with unblock option
     if (selectors.related) {
       document.querySelectorAll(selectors.related).forEach(el => {
       if (el.classList.contains('lockin-processed')) return;
       el.classList.add('lockin-processed');
       
       const text = el.innerText || '';
-      if (shouldHide(text, '')) {
-        el.classList.add('lockin-hidden-result');
-        stats.other++;
+        const href = el.href || el.closest('a')?.href || '';
+        if (shouldHide(text, href, 'related')) {
+          applyBlur(el, href, 'other');
       }
     });
     }
@@ -645,7 +1372,9 @@ export class ContentFilterService {
   }
   
   function updateBanner() {
-    const total = stats.organic + stats.sponsored + stats.products + stats.videos + stats.other;
+    // Count actual blurred elements for accurate totals
+    const counts = countBlurred();
+    const total = counts.organic + counts.sponsored + counts.products + counts.videos + counts.other;
     let banner = document.getElementById('lockin-filter-banner');
     
     if (total > 0) {
@@ -657,10 +1386,11 @@ export class ContentFilterService {
       }
       
       let details = [];
-      if (stats.organic > 0) details.push(stats.organic + ' results');
-      if (stats.sponsored > 0) details.push(stats.sponsored + ' ads');
-      if (stats.products > 0) details.push(stats.products + ' products');
-      if (stats.videos > 0) details.push(stats.videos + ' videos');
+      if (counts.organic > 0) details.push(counts.organic + ' results');
+      if (counts.sponsored > 0) details.push(counts.sponsored + ' ads');
+      if (counts.products > 0) details.push(counts.products + ' products');
+      if (counts.videos > 0) details.push(counts.videos + ' videos');
+      if (counts.other > 0) details.push(counts.other + ' other');
       
       banner.innerHTML = \`
         <div class="lockin-filter-banner-icon">
@@ -681,24 +1411,107 @@ export class ContentFilterService {
   // Run async filtering
   filterResultsAsync();
   
-  // Watch for dynamic content
+  // Watch for dynamic content with optimized MutationObserver
   let filterTimeout;
-  const observer = new MutationObserver(() => {
+  let lastFilterTime = 0;
+  const MIN_FILTER_INTERVAL = 100; // Minimum ms between filter runs
+  
+  function scheduleFilter(delay) {
     clearTimeout(filterTimeout);
-    filterTimeout = setTimeout(filterResultsAsync, 150);
+    const now = Date.now();
+    const timeSinceLast = now - lastFilterTime;
+    
+    // If we just filtered, add minimum interval
+    const actualDelay = Math.max(delay, MIN_FILTER_INTERVAL - timeSinceLast);
+    
+    filterTimeout = setTimeout(function() {
+      lastFilterTime = Date.now();
+      filterResultsAsync();
+    }, actualDelay);
+  }
+  
+  // MutationObserver for dynamically loaded content
+  const observer = new MutationObserver(function(mutations) {
+    // Only re-filter if meaningful nodes were added
+    let hasNewContent = false;
+    for (let i = 0; i < mutations.length; i++) {
+      if (mutations[i].addedNodes.length > 0) {
+        for (let j = 0; j < mutations[i].addedNodes.length; j++) {
+          const node = mutations[i].addedNodes[j];
+          if (node.nodeType === 1) { // Element node
+            hasNewContent = true;
+            break;
+          }
+        }
+      }
+      if (hasNewContent) break;
+    }
+    
+    if (hasNewContent) {
+      scheduleFilter(150);
+    }
   });
   
-  observer.observe(document.body, {
+  // Start observing - focus on search results container for better performance
+  const searchContainer = document.querySelector('#search, #rso, #main, .results, [role="main"]') || document.body;
+  observer.observe(searchContainer, {
     childList: true,
     subtree: true
   });
   
-  // Re-run on scroll (for infinite scroll)
+  // IntersectionObserver for lazy-loaded content (more efficient than scroll)
+  let intersectionTimeout;
+  const intersectionObserver = new IntersectionObserver(function(entries) {
+    // If any entry becomes visible near bottom, schedule filter
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].isIntersecting) {
+        clearTimeout(intersectionTimeout);
+        intersectionTimeout = setTimeout(function() {
+          scheduleFilter(100);
+        }, 50);
+        break;
+      }
+    }
+  }, { rootMargin: '500px' }); // Trigger 500px before element is visible
+  
+  // Observe potential infinite scroll triggers
+  function observeScrollTriggers() {
+    const triggers = document.querySelectorAll(
+      '[data-async-load], .infinite-scroll-trigger, #botstuff, .pagination, ' +
+      '[role="navigation"], footer, .search-more, #foot, .load-more'
+    );
+    triggers.forEach(function(el) { intersectionObserver.observe(el); });
+  }
+  observeScrollTriggers();
+  
+  // Re-run on scroll (backup for infinite scroll)
   let scrollTimeout;
-  window.addEventListener('scroll', () => {
+  let lastScrollY = 0;
+  window.addEventListener('scroll', function() {
+    const scrollY = window.scrollY || window.pageYOffset;
+    const scrollDelta = Math.abs(scrollY - lastScrollY);
+    
+    // Only trigger if scrolled significantly
+    if (scrollDelta > 200) {
+      lastScrollY = scrollY;
     clearTimeout(scrollTimeout);
-    scrollTimeout = setTimeout(filterResultsAsync, 200);
-  });
+      scrollTimeout = setTimeout(function() {
+        scheduleFilter(150);
+        observeScrollTriggers(); // Re-observe in case new triggers appeared
+      }, 200);
+    }
+  }, { passive: true });
+  
+  // Also re-run periodically to catch any missed content (every 3 seconds)
+  setInterval(function() {
+    // Only run if there are unprocessed elements
+    const unprocessed = document.querySelectorAll(
+      (selectors.organic || 'a[href^="http"]') + ':not(.lockin-processed)'
+    );
+    if (unprocessed.length > 0) {
+      scheduleFilter(50);
+    }
+  }, 3000);
   
   console.log('[Lockin] Universal search filter active - monitoring', BLOCKED_DOMAINS.length, 'domains on', host);
 })();
@@ -716,12 +1529,130 @@ export class ContentFilterService {
   const results = [];
   const host = window.location.hostname.toLowerCase();
   
-  // Helper to add result
-  function addResult(url, title, snippet, type, priority) {
+  // ===== SMART URL ANALYSIS =====
+  function analyzeUrl(url) {
+    if (!url) return {};
+    try {
+      const urlObj = new URL(url);
+      const hostname = urlObj.hostname.toLowerCase();
+      const path = urlObj.pathname.toLowerCase();
+      const fullUrl = url.toLowerCase();
+      
+      // Detect site category from URL patterns
+      const siteCategory = detectSiteCategory(hostname, path, fullUrl);
+      
+      // Extract meaningful path segments
+      const pathSegments = path.split('/').filter(s => s && s.length > 1);
+      
+      return {
+        domain: hostname.replace('www.', ''),
+        tld: hostname.split('.').pop(),
+        isEdu: /\\.(edu|ac\\.[a-z]{2}|edu\\.[a-z]{2}|k12)([/]|$)/i.test(fullUrl),
+        isGov: /\\.gov([/]|$)/i.test(fullUrl),
+        isOrg: /\\.org([/]|$)/i.test(fullUrl),
+        siteCategory: siteCategory,
+        pathHints: pathSegments.slice(0, 3).join(' > '),
+        hasLmsPattern: /\\/(d2l|lms|courses?|modules?|assignments?|grades?|learn|class|student|portal)\\//i.test(fullUrl),
+        hasDocsPattern: /\\/(docs?|documentation|api|reference|guide|wiki|help|faq|manual|tutorial)\\//i.test(fullUrl),
+        hasAuthPattern: /\\/(login|signin|auth|sso|account)\\//i.test(fullUrl),
+        hasProductPattern: /\\/(product|shop|cart|buy|checkout|pricing)\\//i.test(fullUrl),
+        hasEntertainmentPattern: /\\/(watch|stream|play|game|video|movie|tv|show)\\//i.test(fullUrl) && !/\\/(tutorial|lecture|course|learn)/i.test(fullUrl),
+      };
+    } catch { return {}; }
+  }
+  
+  // Detect site category based on URL patterns
+  function detectSiteCategory(hostname, path, fullUrl) {
+    // Educational indicators
+    if (/\\.(edu|ac\\.|edu\\.)/i.test(hostname)) return 'education';
+    if (/\\/(courses?|modules?|assignments?|grades?|syllabus|lms|learn|tutorial|lecture)/i.test(path)) return 'education';
+    
+    // Documentation/Reference
+    if (/\\/(docs?|documentation|api|reference|wiki|help|faq|manual)/i.test(path)) return 'documentation';
+    if (/(wikipedia|stackoverflow|github|gitlab)/i.test(hostname)) return 'reference';
+    
+    // Productivity/Work tools
+    if (/\\/(calendar|mail|drive|document|spreadsheet|project|task|workspace)/i.test(path)) return 'productivity';
+    if (/(notion|slack|trello|asana|monday|linear)/i.test(hostname)) return 'productivity';
+    
+    // Shopping/Commerce
+    if (/\\/(product|shop|cart|buy|checkout|pricing|store)/i.test(path)) return 'shopping';
+    if (/(amazon|ebay|etsy|shopify)/i.test(hostname)) return 'shopping';
+    
+    // Social Media
+    if (/(facebook|twitter|instagram|tiktok|snapchat|linkedin)/i.test(hostname)) return 'social';
+    
+    // Entertainment
+    if (/(netflix|hulu|disney|twitch|youtube\\.com\\/(?!.*tutorial|.*lecture|.*course))/i.test(fullUrl)) return 'entertainment';
+    if (/\\/(watch|stream|movie|tv-show|gaming)/i.test(path) && !/tutorial|lecture|course|learn/i.test(path)) return 'entertainment';
+    
+    // News/Media
+    if (/\\/(news|article|story|breaking)/i.test(path)) return 'news';
+    if (/(cnn|bbc|nytimes|washingtonpost|reuters)/i.test(hostname)) return 'news';
+    
+    // Forums/Q&A
+    if (/(reddit|quora|stackexchange|discourse)/i.test(hostname)) return 'forum';
+    if (/\\/(forum|discuss|community|questions?|ask)/i.test(path)) return 'forum';
+    
+    return 'unknown';
+  }
+  
+  // Helper to add result with rich metadata
+  function addResult(url, title, snippet, type, priority, element) {
     if (!url || (!url.startsWith('http') && !url.startsWith('/'))) return;
     // Avoid duplicates
     if (results.some(r => r.url === url)) return;
-    results.push({ url, title: (title || '').trim(), snippet: (snippet || '').trim(), type, priority });
+    
+    // Analyze URL for rich metadata
+    const urlAnalysis = analyzeUrl(url);
+    
+    // Extract additional context from the result element
+    let breadcrumb = '';
+    let dateInfo = '';
+    let rating = '';
+    let author = '';
+    let siteIcon = '';
+    
+    if (element) {
+      // Try to extract breadcrumb/site path (common in Google results)
+      const breadcrumbEl = element.querySelector('.VuuXrf, .NJjxre, cite, .iUh30, .tjvcx, .LEwnzc');
+      if (breadcrumbEl) breadcrumb = breadcrumbEl.innerText?.trim()?.substring(0, 100) || '';
+      
+      // Try to extract date
+      const dateEl = element.querySelector('.MUxGbd, .LEwnzc span, time, [datetime], .f');
+      if (dateEl) dateInfo = dateEl.innerText?.trim()?.substring(0, 50) || '';
+      
+      // Try to extract rating (for review sites)
+      const ratingEl = element.querySelector('[aria-label*="rating"], .Aq14fc, .fG8Fp');
+      if (ratingEl) rating = ratingEl.getAttribute('aria-label') || ratingEl.innerText?.trim()?.substring(0, 30) || '';
+      
+      // Try to extract author
+      const authorEl = element.querySelector('[data-attrid*="author"], .MgUUmf, .fG8Fp');
+      if (authorEl) author = authorEl.innerText?.trim()?.substring(0, 50) || '';
+      
+      // Check for site icon/favicon
+      const iconEl = element.querySelector('img.XNo5Ab, .eqA2re img, .XNo5Ab');
+      if (iconEl && iconEl.src) siteIcon = iconEl.src;
+    }
+    
+    results.push({ 
+      url, 
+      title: (title || '').trim(), 
+      snippet: (snippet || '').trim().substring(0, 300),
+      type, 
+      priority,
+      // Rich metadata
+      domain: urlAnalysis.domain || '',
+      siteCategory: urlAnalysis.siteCategory || 'unknown',
+      isEducational: urlAnalysis.isEdu || urlAnalysis.hasLmsPattern || urlAnalysis.hasDocsPattern || false,
+      isProductivity: urlAnalysis.siteCategory === 'productivity' || urlAnalysis.siteCategory === 'documentation',
+      isPureEntertainment: urlAnalysis.siteCategory === 'entertainment' || urlAnalysis.hasEntertainmentPattern,
+      breadcrumb: breadcrumb,
+      dateInfo: dateInfo,
+      rating: rating,
+      author: author,
+      pathHints: urlAnalysis.pathHints || '',
+    });
   }
   
   // ===== GOOGLE SEARCH =====
@@ -730,7 +1661,7 @@ export class ContentFilterService {
   document.querySelectorAll('[data-text-ad], .commercial-unit-desktop-top, .ads-ad, [data-hveid] .uEierd').forEach((el, i) => {
     const link = el.querySelector('a[href]');
     const title = el.querySelector('[role="heading"], h3, .CCgQ5');
-      if (link && title) addResult(link.href, title.innerText, 'Sponsored result', 'sponsored', 1);
+      if (link && title) addResult(link.href, title.innerText, 'Sponsored result', 'sponsored', 1, el);
   });
   
     // Shopping/Product results
@@ -738,24 +1669,24 @@ export class ContentFilterService {
     const link = el.querySelector('a[href]');
     const title = el.querySelector('.sh-dgr__content h3, .pla-unit-title, [role="heading"]');
     const price = el.querySelector('.sh-dgr__content .a8Pemb, .pla-unit-price');
-      if (link && title) addResult(link.href, title.innerText, 'Product: ' + (price?.innerText || ''), 'product', 2);
+      if (link && title) addResult(link.href, title.innerText, 'Product: ' + (price?.innerText || ''), 'product', 2, el);
   });
   
     // "People also ask"
   document.querySelectorAll('[data-sgrd], .related-question-pair, [jsname="yEVEwb"]').forEach((el, i) => {
     const question = el.querySelector('[role="button"], .iDjcJe, [data-q]');
     const link = el.querySelector('a[href]');
-      if (question) addResult(link?.href || 'people-ask-' + i, question.innerText || question.getAttribute('data-q') || '', 'People also ask', 'people_ask', 3);
+      if (question) addResult(link?.href || 'people-ask-' + i, question.innerText || question.getAttribute('data-q') || '', 'People also ask', 'people_ask', 3, el);
   });
   
-    // Organic results
+    // Organic results - ENHANCED with full element for metadata extraction
   document.querySelectorAll('#search .g, #rso > div > div.g, .MjjYud > div > div.g, [data-sokoban-container]').forEach((el, i) => {
     const link = el.querySelector('a[href]');
     const title = el.querySelector('h3');
     const snippet = el.querySelector('.VwiC3b, [data-content-feature], .IsZvec, .lEBKkf');
     if (link && title) {
       const href = link.getAttribute('href') || '';
-        if (href.startsWith('http')) addResult(href, title.innerText, snippet?.innerText?.substring(0, 200) || '', 'organic', 5 + i);
+        if (href.startsWith('http')) addResult(href, title.innerText, snippet?.innerText || '', 'organic', 5 + i, el);
     }
   });
   
@@ -763,13 +1694,45 @@ export class ContentFilterService {
   document.querySelectorAll('[data-vid], .RzdJxc, .mC5x3c').forEach((el, i) => {
     const link = el.querySelector('a[href]');
     const title = el.querySelector('[role="heading"], .fc9yUc, h3');
-      if (link && title) addResult(link.href, title.innerText, 'Video result', 'video', 50 + i);
+      if (link && title) addResult(link.href, title.innerText, 'Video result', 'video', 50 + i, el);
+  });
+  
+    // YouTube Shorts (detect from URL pattern or element)
+    document.querySelectorAll('[data-vid] a[href*="/shorts/"], a[href*="youtube.com/shorts"]').forEach((el, i) => {
+      const link = el.closest('[data-vid]')?.querySelector('a[href]') || el;
+      const title = el.closest('[data-vid]')?.querySelector('[role="heading"], h3') || el;
+      if (link?.href && title) addResult(link.href, title.innerText || 'Short video', 'Short video', 'short_video', 55 + i, el);
+    });
+    
+    // News / Top Stories section
+    document.querySelectorAll('.SoaBEf, .WlydOe, [jscontroller] [data-hveid] article, .IBr9hb, .JJZKK').forEach((el, i) => {
+      const link = el.querySelector('a[href]');
+      const title = el.querySelector('[role="heading"], .mCBkyc, .JheGif, h3, h4');
+      const source = el.querySelector('.CEMjEf, .NUnG9d, .vr1PYe');
+      const time = el.querySelector('.OSrXXb, time');
+      if (link && title) addResult(link.href, title.innerText, (source?.innerText || '') + ' ' + (time?.innerText || ''), 'news', 40 + i, el);
+    });
+    
+    // Top Stories carousel
+    document.querySelectorAll('[data-minw] g-section-with-header article, .ftSUBd').forEach((el, i) => {
+      const link = el.querySelector('a[href]');
+      const title = el.querySelector('[role="heading"], h3, .JheGif');
+      if (link && title) addResult(link.href, title.innerText, 'Top story', 'news', 38 + i, el);
+    });
+    
+    // Image results section
+    document.querySelectorAll('.ivg-i, [data-lpage] img, [jsname="N9Xkfe"] a[href]').forEach((el, i) => {
+      const link = el.closest('a[href]') || el.querySelector('a[href]');
+      if (link?.href && link.href.includes('/imgres')) {
+        const imgAlt = el.querySelector('img')?.alt || 'Image result';
+        addResult(link.href, imgAlt, 'Image result', 'image', 60 + i, el);
+      }
   });
   
     // Related searches
     document.querySelectorAll('.k8XOCe, .AJLUJb a, [data-ved] .s75CSd, .b2Rnsc a').forEach((el, i) => {
       const text = el.innerText || el.textContent;
-      if (text && text.length > 2) addResult('related-search-' + i, text, 'Related search', 'related_search', 70 + i);
+      if (text && text.length > 2) addResult('related-search-' + i, text, 'Related search', 'related_search', 70 + i, el);
     });
   }
   
@@ -779,7 +1742,7 @@ export class ContentFilterService {
     document.querySelectorAll('.b_ad li, .sb_add').forEach((el, i) => {
       const link = el.querySelector('a[href]');
       const title = el.querySelector('h2, .tilk');
-      if (link && title) addResult(link.href, title.innerText, 'Bing Ad', 'sponsored', 1);
+      if (link && title) addResult(link.href, title.innerText, 'Bing Ad', 'sponsored', 1, el);
     });
     
     // Bing organic results
@@ -787,12 +1750,12 @@ export class ContentFilterService {
     const link = el.querySelector('a[href]');
       const title = el.querySelector('h2, h3');
       const snippet = el.querySelector('.b_caption p, .b_algoSlug');
-      if (link && title) addResult(link.href, title.innerText, snippet?.innerText?.substring(0, 200) || '', 'organic', 5 + i);
+      if (link && title) addResult(link.href, title.innerText, snippet?.innerText || '', 'organic', 5 + i, el);
   });
   
     // Bing related searches
     document.querySelectorAll('.b_rs a, .b_rrsr a').forEach((el, i) => {
-      if (el.innerText) addResult('bing-related-' + i, el.innerText, 'Related search', 'related_search', 70 + i);
+      if (el.innerText) addResult('bing-related-' + i, el.innerText, 'Related search', 'related_search', 70 + i, el);
     });
   }
   
@@ -853,12 +1816,36 @@ export class ContentFilterService {
   
   // ===== ECOSIA SEARCH =====
   if (host.includes('ecosia.org')) {
-    // Ecosia organic results
-    document.querySelectorAll('.result, .web-result, article.result__body').forEach((el, i) => {
+    // Ecosia ads/sponsored results (they show "Sponsored" label)
+    document.querySelectorAll('.ad-result, [data-test-id="ad-result"], section.ads-wrapper article').forEach((el, i) => {
       const link = el.querySelector('a[href]');
-      const title = el.querySelector('.result-title, h2, .result__title');
-      const snippet = el.querySelector('.result-snippet, .result__snippet');
-      if (link && title) addResult(link.href, title.innerText, snippet?.innerText?.substring(0, 200) || '', 'organic', 5 + i);
+      const title = el.querySelector('h2, h3, .result-title, a[data-test-id="result-title"]');
+      if (link && title) addResult(link.href, title.innerText, 'Ecosia Ad', 'sponsored', 1 + i, el);
+    });
+    
+    // Also find sponsored by looking for "Sponsored" text
+    document.querySelectorAll('article, .result, section article').forEach((el, i) => {
+      if (el.innerText?.toLowerCase().includes('sponsored') && !el.classList.contains('lockin-processed')) {
+        const link = el.querySelector('a[href]');
+        const title = el.querySelector('h2, h3, a');
+        if (link && title) addResult(link.href, title.innerText, 'Ecosia Sponsored', 'sponsored', 1 + i, el);
+      }
+    });
+    
+    // Ecosia organic results - more comprehensive selectors
+    document.querySelectorAll('.result, .web-result, article.result__body, .mainline article, section.mainline article, [data-test-id="mainline-result-web"]').forEach((el, i) => {
+      // Skip if already processed as ad
+      if (el.innerText?.toLowerCase().includes('sponsored')) return;
+      
+      const link = el.querySelector('a[href]');
+      const title = el.querySelector('.result-title, h2, h3, .result__title, a[data-test-id="result-title"]');
+      const snippet = el.querySelector('.result-snippet, .result__snippet, p, .result-url + *');
+      if (link && title) addResult(link.href, title.innerText, snippet?.innerText?.substring(0, 200) || '', 'organic', 5 + i, el);
+    });
+    
+    // Ecosia related searches
+    document.querySelectorAll('.related-searches a, .related-search-query').forEach((el, i) => {
+      if (el.innerText) addResult('ecosia-related-' + i, el.innerText, 'Related search', 'related_search', 70 + i, el);
     });
   }
   
@@ -976,6 +1963,8 @@ export class ContentFilterService {
 
   /**
    * Get domains to filter based on session context
+   * Respects whitelist and session unblocks
+   * Optimized: Uses isDomainInSet helper for O(n) instead of O(n*m)
    */
   getBlockedDomainsForSearch(): string[] {
     if (!this.sessionContext) return [];
@@ -991,41 +1980,57 @@ export class ContentFilterService {
       }
     }
     
+    // Early exit if no whitelist
+    if (this.permanentWhitelist.size === 0 && this.sessionUnblockedDomains.size === 0) {
     return blocked;
+    }
+    
+    // Filter out whitelisted and session-unblocked domains using optimized helper
+    return blocked.filter(domain => {
+      return !this.isDomainInSet(domain, this.permanentWhitelist) && 
+             !this.isDomainInSet(domain, this.sessionUnblockedDomains);
+    });
   }
 
   /**
    * Check if URL is a search engine
    * Supports all major search engines worldwide
+   * Optimized: Uses pre-compiled constants and caching
    */
   isSearchEngine(url: string): boolean {
-    const searchEnginePatterns = [
-      // Major Western search engines
-      /google\.[a-z.]+\/(search|webhp)/i,
-      /bing\.com\/search/i,
-      /duckduckgo\.com/i,
-      /search\.yahoo\.com/i,
-      /search\.brave\.com/i,
-      /ecosia\.org\/search/i,
-      /startpage\.com\/(sp\/search|do\/search|search)/i,
-      /qwant\.com/i,
-      // AI-powered search
-      /perplexity\.ai/i,
-      /you\.com\/search/i,
-      /kagi\.com\/search/i,
-      // International search engines
-      /yandex\.[a-z]+\/(search|yandsearch)/i,
-      /baidu\.com\/s/i,
-      /naver\.com\/search/i,
-      /sogou\.com\/web/i,
-      // Privacy-focused search
-      /mojeek\.com\/search/i,
-      /swisscows\.com\/web/i,
-      /searx\./i, /searxng\./i,
-      /neeva\.com\/search/i,
-      /metager\.org\/meta/i,
-    ];
-    return searchEnginePatterns.some(pattern => pattern.test(url));
+    // Check cache first (same URLs are often checked multiple times)
+    const cached = this.searchEngineCache.get(url);
+    if (cached !== undefined) {
+      return cached;
+    }
+    
+    const lowerUrl = url.toLowerCase();
+    
+    // Check for search query parameter (most reliable indicator)
+    const hasSearchQuery = SEARCH_QUERY_REGEX.test(url);
+    
+    // Use pre-compiled constants
+    const isSearchDomain = SEARCH_ENGINE_DOMAINS.some(domain => lowerUrl.includes(domain));
+    
+    let result = false;
+    
+    // If it's a search domain AND has a search query parameter, it's a search page
+    if (isSearchDomain && hasSearchQuery) {
+      result = true;
+    } else {
+      // Fallback: Pattern-based detection
+      result = SEARCH_ENGINE_PATTERNS.some(pattern => pattern.test(url)) && hasSearchQuery;
+    }
+    
+    // Cache result (limit cache size to prevent memory issues)
+    if (this.searchEngineCache.size > 500) {
+      // Clear oldest entries (simple FIFO)
+      const firstKey = this.searchEngineCache.keys().next().value;
+      if (firstKey) this.searchEngineCache.delete(firstKey);
+    }
+    this.searchEngineCache.set(url, result);
+    
+    return result;
   }
 
   /**
@@ -1046,9 +2051,16 @@ export class ContentFilterService {
   /**
    * Generate script to hide distracting elements on known sites
    * Respects session goal - if goal involves the site's content, be permissive
+   * Respects whitelist - if domain is whitelisted, don't hide anything
    */
   generateDistrationHiderScript(domain: string): string {
     if (!this.sessionContext) return '';
+    
+    // PRIORITY: Check whitelist - if whitelisted, don't inject any hider
+    if (this.isAllowed(domain)) {
+      console.log(`[ContentFilter] Skipping distraction hider for whitelisted domain: ${domain}`);
+      return '';
+    }
     
     const goal = this.sessionContext.goal.toLowerCase();
     const keywords = this.sessionContext.keywords;

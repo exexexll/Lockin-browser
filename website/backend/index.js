@@ -4,29 +4,55 @@
  */
 
 const express = require('express');
-const cors = require('cors');
 const { Pool } = require('pg');
-require('dotenv').config();
+
+// Load env if available
+try { require('dotenv').config(); } catch(e) {}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware
-app.use(cors({
-  origin: process.env.FRONTEND_URL || '*',
-  methods: ['GET', 'POST', 'OPTIONS'],
-  allowedHeaders: ['Content-Type']
-}));
+// CORS - Allow ALL origins explicitly
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
+  next();
+});
 app.use(express.json());
 
-// PostgreSQL connection (Railway provides DATABASE_URL automatically)
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
-});
+// PostgreSQL connection - only if DATABASE_URL exists
+let pool = null;
+let dbConnected = false;
+
+if (process.env.DATABASE_URL) {
+  pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: { rejectUnauthorized: false }
+  });
+  
+  // Test connection
+  pool.query('SELECT 1')
+    .then(() => {
+      dbConnected = true;
+      console.log('✅ Database connected');
+      initDB();
+    })
+    .catch(err => {
+      console.error('❌ Database connection failed:', err.message);
+      dbConnected = false;
+    });
+} else {
+  console.log('⚠️ No DATABASE_URL - running without database');
+}
 
 // Initialize database table
 async function initDB() {
+  if (!pool) return;
+  
   try {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS waitlist (
@@ -40,16 +66,6 @@ async function initDB() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
-    // Add name column if it doesn't exist (for existing tables)
-    await pool.query(`
-      ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS name VARCHAR(255)
-    `).catch(() => {});
-    await pool.query(`
-      ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS user_agent TEXT
-    `).catch(() => {});
-    await pool.query(`
-      ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS referrer VARCHAR(500)
-    `).catch(() => {});
     console.log('✅ Database initialized');
   } catch (error) {
     console.error('❌ Database init error:', error.message);
@@ -61,6 +77,7 @@ app.get('/', (req, res) => {
   res.json({ 
     status: 'ok', 
     service: 'Lockin Waitlist API',
+    database: dbConnected ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString()
   });
 });
@@ -69,9 +86,6 @@ app.get('/', (req, res) => {
 app.post('/subscribe', async (req, res) => {
   try {
     const { email, name = '', source = 'website' } = req.body;
-    const ipAddress = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
-    const userAgent = req.headers['user-agent'] || '';
-    const referrer = req.headers['referer'] || req.headers['referrer'] || '';
 
     // Validate email
     if (!email || !email.includes('@')) {
@@ -84,6 +98,19 @@ app.post('/subscribe', async (req, res) => {
     const cleanEmail = email.toLowerCase().trim();
     const cleanName = name ? name.trim().substring(0, 255) : null;
 
+    // If no database, just log and return success
+    if (!pool || !dbConnected) {
+      console.log(`📧 Signup (no DB): ${cleanEmail}`);
+      return res.json({ 
+        success: true, 
+        message: 'Thanks! We\'ll be in touch soon.' 
+      });
+    }
+
+    const ipAddress = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
+    const userAgent = req.headers['user-agent'] || '';
+    const referrer = req.headers['referer'] || req.headers['referrer'] || '';
+
     // Check if already exists
     const existing = await pool.query(
       'SELECT id FROM waitlist WHERE email = $1',
@@ -91,7 +118,6 @@ app.post('/subscribe', async (req, res) => {
     );
 
     if (existing.rows.length > 0) {
-      // Update name if provided and email exists
       if (cleanName) {
         await pool.query(
           'UPDATE waitlist SET name = $1 WHERE email = $2 AND name IS NULL',
@@ -104,7 +130,7 @@ app.post('/subscribe', async (req, res) => {
       });
     }
 
-    // Insert new subscriber with all captured data
+    // Insert new subscriber
     await pool.query(
       'INSERT INTO waitlist (name, email, source, ip_address, user_agent, referrer) VALUES ($1, $2, $3, $4, $5, $6)',
       [cleanName, cleanEmail, source, ipAddress, userAgent, referrer]
@@ -118,7 +144,7 @@ app.post('/subscribe', async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Subscribe error:', error);
+    console.error('Subscribe error:', error.message);
     res.status(500).json({ 
       success: false, 
       message: 'Something went wrong. Please try again.' 
@@ -126,12 +152,14 @@ app.post('/subscribe', async (req, res) => {
   }
 });
 
-// Get stats (protected with simple key)
+// Get stats (protected)
 app.get('/stats', async (req, res) => {
-  const adminKey = req.query.key;
-  
-  if (adminKey !== process.env.ADMIN_KEY) {
+  if (req.query.key !== process.env.ADMIN_KEY) {
     return res.status(403).json({ error: 'Unauthorized' });
+  }
+
+  if (!pool || !dbConnected) {
+    return res.status(503).json({ error: 'Database not connected' });
   }
 
   try {
@@ -153,12 +181,14 @@ app.get('/stats', async (req, res) => {
   }
 });
 
-// Export all emails (protected)
+// Export (protected)
 app.get('/export', async (req, res) => {
-  const adminKey = req.query.key;
-  
-  if (adminKey !== process.env.ADMIN_KEY) {
+  if (req.query.key !== process.env.ADMIN_KEY) {
     return res.status(403).json({ error: 'Unauthorized' });
+  }
+
+  if (!pool || !dbConnected) {
+    return res.status(503).json({ error: 'Database not connected' });
   }
 
   try {
@@ -166,7 +196,6 @@ app.get('/export', async (req, res) => {
       'SELECT name, email, source, ip_address, referrer, created_at FROM waitlist ORDER BY created_at DESC'
     );
 
-    // Return as CSV
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename=lockin_waitlist_${new Date().toISOString().split('T')[0]}.csv`);
     
@@ -184,8 +213,6 @@ app.get('/export', async (req, res) => {
 });
 
 // Start server
-app.listen(PORT, async () => {
+app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
-  await initDB();
 });
-

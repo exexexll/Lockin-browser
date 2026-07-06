@@ -19,7 +19,8 @@ contextBridge.exposeInMainWorld('lockin', {
   createNewWindow: (options?: { 
     url?: string; 
     inheritSession?: boolean;
-    newSession?: { goal: string; context?: string }
+    newSession?: { goal: string; context?: string };
+    isBreakout?: boolean; // When true, marks window as a detached tab window
   }) => ipcRenderer.invoke('create-new-window', options),
   getWindows: () => ipcRenderer.invoke('get-windows'),
   getAllWindows: () => ipcRenderer.invoke('get-all-windows'),
@@ -103,11 +104,21 @@ contextBridge.exposeInMainWorld('lockin', {
   refresh: () => ipcRenderer.send('refresh'),
   stop: () => ipcRenderer.send('stop'),
 
-  // Find in page
-  findInPage: (text: string) => ipcRenderer.send('find-in-page', text),
+  // Find in page - injected find bar that appears inside the webpage
+  showFindBar: () => ipcRenderer.send('show-find-bar'),
+  hideFindBar: () => ipcRenderer.send('hide-find-bar'),
+  
+  // Find in page functions (used by injected find bar)
+  findInPage: (text: string, options?: { forward?: boolean; findNext?: boolean }) => 
+    ipcRenderer.send('find-in-page', text, options),
   findNext: () => ipcRenderer.send('find-next'),
   findPrevious: () => ipcRenderer.send('find-previous'),
-  stopFind: () => ipcRenderer.send('stop-find'),
+  stopFind: (action?: 'clearSelection' | 'keepSelection' | 'activateSelection') => 
+    ipcRenderer.send('stop-find', action),
+  onFindResult: (callback: (event: any, result: { matches: number; activeMatchOrdinal: number }) => void) => {
+    ipcRenderer.on('find-result', callback);
+    return () => ipcRenderer.removeListener('find-result', callback);
+  },
 
   // Zoom
   zoomIn: () => ipcRenderer.send('zoom-in'),
@@ -115,8 +126,15 @@ contextBridge.exposeInMainWorld('lockin', {
   zoomReset: () => ipcRenderer.send('zoom-reset'),
   getZoom: () => ipcRenderer.invoke('get-zoom'),
 
-  // Sidebar
-  toggleSidebar: (expanded: boolean) => ipcRenderer.send('sidebar-toggle', expanded),
+  // Sidebar - MUST be invoke (synchronous) to set sidebarTransitioning BEFORE update-tab-bounds fires
+  toggleSidebar: (expanded: boolean) => ipcRenderer.invoke('sidebar-toggle', expanded),
+  
+  // Listen for sidebar width updates from main process animation
+  onSidebarWidthUpdate: (callback: (width: number) => void) => {
+    const handler = (_event: any, width: number) => callback(width);
+    ipcRenderer.on('sidebar-width-update', handler);
+    return () => ipcRenderer.removeListener('sidebar-width-update', handler);
+  },
 
   // Session management
   createSession: (data: { goal: string; context: string; files?: string[]; targetDuration?: number }) => 
@@ -178,6 +196,7 @@ contextBridge.exposeInMainWorld('lockin', {
   focusLockActivate: (data: { sessionId: string; allowedApps: string[] }) => 
     ipcRenderer.invoke('focus-lock-activate', data),
   focusLockDeactivate: (force?: boolean) => ipcRenderer.invoke('focus-lock-deactivate', force),
+  focusLockForceUnlock: () => ipcRenderer.invoke('focus-lock-force-unlock'),
   focusLockGetState: () => ipcRenderer.invoke('focus-lock-get-state'),
   focusLockIsLocked: () => ipcRenderer.invoke('focus-lock-is-locked'),
   onFocusLockStateChanged: (callback: (state: any) => void) => {
@@ -220,6 +239,7 @@ contextBridge.exposeInMainWorld('lockin', {
     ipcRenderer.invoke('add-bookmark', data),
   getBookmarks: () => ipcRenderer.invoke('get-bookmarks'),
   deleteBookmark: (id: string) => ipcRenderer.invoke('delete-bookmark', id),
+  removeBookmark: (url: string) => ipcRenderer.invoke('remove-bookmark-by-url', url),
   getBookmarkFolders: () => ipcRenderer.invoke('get-bookmark-folders'),
   createBookmarkFolder: (name: string) => ipcRenderer.invoke('create-bookmark-folder', name),
 
@@ -391,6 +411,7 @@ contextBridge.exposeInMainWorld('lockin', {
   cancelDownload: (id: string) => ipcRenderer.invoke('cancel-download', id),
   openDownload: (filePath: string) => ipcRenderer.invoke('open-download', filePath),
   showDownloadInFolder: (filePath: string) => ipcRenderer.invoke('show-download-in-folder', filePath),
+  downloadUrl: (url: string) => ipcRenderer.invoke('download-url', url),
 
   // Profile management
   createProfile: (data: { name: string; email: string; password: string; avatar?: string }) => 
@@ -417,6 +438,23 @@ contextBridge.exposeInMainWorld('lockin', {
   getPrivacySettings: () => ipcRenderer.invoke('get-privacy-settings'),
   updatePrivacySettings: (settings: any) => ipcRenderer.invoke('update-privacy-settings', settings),
   clearBrowsingData: (options: any) => ipcRenderer.invoke('clear-browsing-data', options),
+
+  // Content Filter Whitelist
+  getContentWhitelist: () => ipcRenderer.invoke('get-content-whitelist'),
+  addToContentWhitelist: (domain: string) => ipcRenderer.invoke('add-to-content-whitelist', domain),
+  removeFromContentWhitelist: (domain: string) => ipcRenderer.invoke('remove-from-content-whitelist', domain),
+  unblockForSession: (url: string) => ipcRenderer.invoke('unblock-for-session', url),
+  isWhitelisted: (url: string) => ipcRenderer.invoke('is-whitelisted', url),
+  
+  // Keyword Whitelist (for search terms)
+  getKeywordWhitelist: () => ipcRenderer.invoke('get-keyword-whitelist'),
+  addKeywordToWhitelist: (keyword: string) => ipcRenderer.invoke('add-keyword-to-whitelist', keyword),
+  removeKeywordFromWhitelist: (keyword: string) => ipcRenderer.invoke('remove-keyword-from-whitelist', keyword),
+  onWhitelistUpdated: (callback: (list: string[]) => void) => {
+    const handler = (_: any, list: string[]) => callback(list);
+    ipcRenderer.on('whitelist-updated', handler);
+    return () => ipcRenderer.removeListener('whitelist-updated', handler);
+  },
 
   // Theme
   getTheme: () => ipcRenderer.invoke('get-theme'),
@@ -509,6 +547,16 @@ contextBridge.exposeInMainWorld('lockin', {
     const handler = (_: any, downloads: any[]) => callback(downloads);
     ipcRenderer.on('downloads-changed', handler);
     return () => ipcRenderer.removeListener('downloads-changed', handler);
+  },
+  onDownloadStarted: (callback: (download: any) => void) => {
+    const handler = (_: any, download: any) => callback(download);
+    ipcRenderer.on('download-started', handler);
+    return () => ipcRenderer.removeListener('download-started', handler);
+  },
+  onDownloadCompleted: (callback: (download: any) => void) => {
+    const handler = (_: any, download: any) => callback(download);
+    ipcRenderer.on('download-completed', handler);
+    return () => ipcRenderer.removeListener('download-completed', handler);
   },
   onFocusUrlBar: (callback: () => void) => {
     const handler = () => callback();
@@ -647,9 +695,19 @@ contextBridge.exposeInMainWorld('lockin', {
     ipcRenderer.on('network-error', handler);
     return () => ipcRenderer.removeListener('network-error', handler);
   },
+  onReloadInternalPage: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('reload-internal-page', handler);
+    return () => ipcRenderer.removeListener('reload-internal-page', handler);
+  },
 
   // ============= Utilities =============
   getCurrentUrl: () => ipcRenderer.invoke('get-current-url'),
+
+  // ============= Default Browser =============
+  isDefaultBrowser: () => ipcRenderer.invoke('is-default-browser'),
+  setAsDefaultBrowser: () => ipcRenderer.invoke('set-as-default-browser'),
+  openDefaultBrowserSettings: () => ipcRenderer.invoke('open-default-browser-settings'),
 
   // ============= Sid AI Companion =============
   sidEnable: () => ipcRenderer.invoke('sid-enable'),
@@ -660,5 +718,657 @@ contextBridge.exposeInMainWorld('lockin', {
   sidGetStats: () => ipcRenderer.invoke('sid-get-stats'),
   sidGetMemoryContext: () => ipcRenderer.invoke('sid-get-memory-context'),
   sidGetFullContext: () => ipcRenderer.invoke('sid-get-full-context'),
-  sidSendMessage: (message: string) => ipcRenderer.invoke('sid-send-message', message),
+  sidSendMessage: (message: string | { type: string; data?: any; timestamp?: number }) => 
+    ipcRenderer.invoke('sid-send-message', typeof message === 'string' ? message : JSON.stringify(message)),
+  
+  // Send structured message to Sid 2.0 orchestrator
+  sidSendVoiceCommand: (command: { 
+    transcript: string; 
+    mode?: 'regular' | 'deep-research';
+    context?: { currentUrl?: string; activeTab?: any };
+  }) => ipcRenderer.invoke('sid-voice-command', command),
+  
+  // Research operations
+  sidStartResearch: (query: string, mode?: 'regular' | 'deep-research', sources?: string[]) =>
+    ipcRenderer.invoke('sid-start-research', { query, mode, sources }),
+
+  // ============= Sid Chat History (Persistence) =============
+  sidChatGetConversations: (profileId?: string, limit?: number) =>
+    ipcRenderer.invoke('sid-chat-get-conversations', profileId, limit),
+  
+  sidChatGetOrCreateCurrent: (profileId?: string) =>
+    ipcRenderer.invoke('sid-chat-get-or-create-current', profileId),
+  
+  sidChatCreateConversation: (data: { title?: string; profileId?: string; mode?: 'voice' | 'text' }) =>
+    ipcRenderer.invoke('sid-chat-create-conversation', data),
+  
+  sidChatGetMessages: (conversationId: string, limit?: number) =>
+    ipcRenderer.invoke('sid-chat-get-messages', conversationId, limit),
+  
+  sidChatAddMessage: (data: { 
+    conversationId: string; 
+    role: 'user' | 'assistant'; 
+    content: string;
+    metadata?: Record<string, any>;
+  }) => ipcRenderer.invoke('sid-chat-add-message', data),
+  
+  sidChatUpdateConversation: (conversationId: string, updates: { title?: string; is_pinned?: boolean }) =>
+    ipcRenderer.invoke('sid-chat-update-conversation', conversationId, updates),
+  
+  sidChatDeleteConversation: (conversationId: string) =>
+    ipcRenderer.invoke('sid-chat-delete-conversation', conversationId),
+  
+  sidChatClearMessages: (conversationId: string) =>
+    ipcRenderer.invoke('sid-chat-clear-messages', conversationId),
+  
+  sidChatClearAllHistory: (profileId?: string) =>
+    ipcRenderer.invoke('sid-chat-clear-all-history', profileId),
+
+  // ============= Voice Services (Sid 2.0) =============
+  // STT (Speech-to-Text)
+  voiceSttTranscribe: (request: { audioData: ArrayBuffer; language?: string; prompt?: string }) =>
+    ipcRenderer.invoke('voice:stt:transcribe', request),
+  voiceSttStatus: () => ipcRenderer.invoke('voice:stt:status'),
+  voiceSttValidateApiKey: (apiKey?: string) => ipcRenderer.invoke('voice:stt:validate-api-key', apiKey),
+
+  // TTS (Text-to-Speech)
+  voiceTtsGenerate: (request: { text: string; config?: any }) =>
+    ipcRenderer.invoke('voice:tts:generate', request),
+  voiceTtsGenerateStreamStart: (request: { text: string; config?: any }) =>
+    ipcRenderer.invoke('voice:tts:generate-stream-start', request),
+  voiceTtsStatus: () => ipcRenderer.invoke('voice:tts:status'),
+  voiceTtsGetVoices: (provider?: string) => ipcRenderer.invoke('voice:tts:get-voices', provider),
+
+  // Realtime Voice (Speech-to-Speech)
+  voiceRealtimeConnect: (config?: any) => ipcRenderer.invoke('voice:realtime:connect', config),
+  voiceRealtimeDisconnect: () => ipcRenderer.invoke('voice:realtime:disconnect'),
+  voiceRealtimeStartConversation: () => ipcRenderer.invoke('voice:realtime:start-conversation'),
+  voiceRealtimeSendAudio: (audioData: ArrayBuffer) => ipcRenderer.invoke('voice:realtime:send-audio', audioData),
+  voiceRealtimeCommitAudio: () => ipcRenderer.invoke('voice:realtime:commit-audio'),
+  voiceRealtimeClearAudio: () => ipcRenderer.invoke('voice:realtime:clear-audio'),
+  voiceRealtimeInterrupt: () => ipcRenderer.invoke('voice:realtime:interrupt'),
+  voiceRealtimeSendText: (text: string) => ipcRenderer.invoke('voice:realtime:send-text', text),
+  voiceRealtimeSubmitFunctionResult: (callId: string, result: any) =>
+    ipcRenderer.invoke('voice:realtime:submit-function-result', callId, result),
+  voiceRealtimeStatus: () => ipcRenderer.invoke('voice:realtime:status'),
+  voiceRealtimeUpdateConfig: (config: any) => ipcRenderer.invoke('voice:realtime:update-config', config),
+
+  // Combined Status
+  voiceStatus: () => ipcRenderer.invoke('voice:status'),
+
+  // Voice Events (for TTS streaming and Realtime)
+  onVoiceTtsStreamChunk: (callback: (event: { requestId: string; chunk: any }) => void) => {
+    const handler = (_: any, data: { requestId: string; chunk: any }) => callback(data);
+    ipcRenderer.on('voice:tts:stream-chunk', handler);
+    return () => ipcRenderer.removeListener('voice:tts:stream-chunk', handler);
+  },
+  onVoiceTtsStreamComplete: (callback: (event: { requestId: string }) => void) => {
+    const handler = (_: any, data: { requestId: string }) => callback(data);
+    ipcRenderer.on('voice:tts:stream-complete', handler);
+    return () => ipcRenderer.removeListener('voice:tts:stream-complete', handler);
+  },
+  onVoiceTtsStreamError: (callback: (event: { requestId: string; error: any }) => void) => {
+    const handler = (_: any, data: { requestId: string; error: any }) => callback(data);
+    ipcRenderer.on('voice:tts:stream-error', handler);
+    return () => ipcRenderer.removeListener('voice:tts:stream-error', handler);
+  },
+  onVoiceRealtimeConnected: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('voice:realtime:connected', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:connected', handler);
+  },
+  onVoiceRealtimeDisconnected: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('voice:realtime:disconnected', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:disconnected', handler);
+  },
+  onVoiceRealtimeSpeechStarted: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('voice:realtime:speech-started', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:speech-started', handler);
+  },
+  onVoiceRealtimeSpeechStopped: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('voice:realtime:speech-stopped', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:speech-stopped', handler);
+  },
+  onVoiceRealtimeAudioChunk: (callback: (chunk: { data: ArrayBuffer; timestamp: number; sequence: number }) => void) => {
+    const handler = (_: any, chunk: { data: ArrayBuffer; timestamp: number; sequence: number }) => callback(chunk);
+    ipcRenderer.on('voice:realtime:audio-chunk', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:audio-chunk', handler);
+  },
+  onVoiceRealtimeAudioDelta: (callback: (data: { audio: string; responseId: string }) => void) => {
+    const handler = (_: any, data: { audio: string; responseId: string }) => callback(data);
+    ipcRenderer.on('voice:realtime:audio-delta', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:audio-delta', handler);
+  },
+  onVoiceRealtimeAudioDone: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('voice:realtime:audio-done', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:audio-done', handler);
+  },
+  onVoiceRealtimeAudioComplete: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('voice:realtime:audio-complete', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:audio-complete', handler);
+  },
+  onVoiceRealtimeTranscript: (callback: (transcript: string) => void) => {
+    const handler = (_: any, transcript: string) => callback(transcript);
+    ipcRenderer.on('voice:realtime:transcript', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:transcript', handler);
+  },
+  onVoiceRealtimeResponseTranscript: (callback: (transcript: string) => void) => {
+    const handler = (_: any, transcript: string) => callback(transcript);
+    ipcRenderer.on('voice:realtime:response-transcript', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:response-transcript', handler);
+  },
+  onVoiceRealtimeFunctionCall: (callback: (call: { name: string; arguments: any }) => void) => {
+    const handler = (_: any, call: { name: string; arguments: any }) => callback(call);
+    ipcRenderer.on('voice:realtime:function-call', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:function-call', handler);
+  },
+  onVoiceRealtimeError: (callback: (error: any) => void) => {
+    const handler = (_: any, error: any) => callback(error);
+    ipcRenderer.on('voice:realtime:error', handler);
+    return () => ipcRenderer.removeListener('voice:realtime:error', handler);
+  },
+
+  // ============= Sid 2.0 Orchestrator =============
+  sidOrchestratorStatus: () => ipcRenderer.invoke('sid-orchestrator-status'),
+
+  // ============= Sid 2.0 Research Events =============
+  onSidResearchStart: (callback: (data: { requestId: string; query: string }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:research:start', handler);
+    return () => ipcRenderer.removeListener('sid:research:start', handler);
+  },
+  onSidResearchProgress: (callback: (data: { requestId: string; progress: number; stage: string; message?: string }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:research:progress', handler);
+    return () => ipcRenderer.removeListener('sid:research:progress', handler);
+  },
+  onSidResearchResult: (callback: (data: { requestId: string; query: string; results: any[]; summary?: string; sources?: string[] }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:research:result', handler);
+    return () => ipcRenderer.removeListener('sid:research:result', handler);
+  },
+  onSidResearchError: (callback: (data: { requestId: string; error: { code: string; message: string } }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:research:error', handler);
+    return () => ipcRenderer.removeListener('sid:research:error', handler);
+  },
+  
+  // Research streaming chunk (for typewriter effect)
+  onSidResearchChunk: (callback: (chunk: string) => void) => {
+    const handler = (_: any, chunk: string) => callback(chunk);
+    ipcRenderer.on('sid:research:chunk', handler);
+    return () => ipcRenderer.removeListener('sid:research:chunk', handler);
+  },
+  
+  // Research key insight received
+  onSidResearchInsight: (callback: (insight: string) => void) => {
+    const handler = (_: any, insight: string) => callback(insight);
+    ipcRenderer.on('sid:research:insight', handler);
+    return () => ipcRenderer.removeListener('sid:research:insight', handler);
+  },
+  
+  // Research sources received
+  onSidResearchSources: (callback: (sources: any[]) => void) => {
+    const handler = (_: any, sources: any[]) => callback(sources);
+    ipcRenderer.on('sid:research:sources', handler);
+    return () => ipcRenderer.removeListener('sid:research:sources', handler);
+  },
+
+  // ============= Tool Calling Events =============
+  // Tool call started
+  onSidToolCallStart: (callback: (event: { id: string; toolName: string; parameters: Record<string, any>; status: string; timestamp: number; stepNumber?: number; totalSteps?: number }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:tool:call:start', handler);
+    return () => ipcRenderer.removeListener('sid:tool:call:start', handler);
+  },
+  // Tool call progress/status update
+  onSidToolCallProgress: (callback: (event: { id: string; toolName: string; status: string; stepNumber?: number; totalSteps?: number }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:tool:call:progress', handler);
+    return () => ipcRenderer.removeListener('sid:tool:call:progress', handler);
+  },
+  // Tool call completed
+  onSidToolCallComplete: (callback: (event: { id: string; toolName?: string; result?: any; timestamp?: number }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:tool:call:complete', handler);
+    return () => ipcRenderer.removeListener('sid:tool:call:complete', handler);
+  },
+  // Tool call error
+  onSidToolCallError: (callback: (event: { id: string; toolName?: string; error: string; timestamp?: number }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('sid:tool:call:error', handler);
+    return () => ipcRenderer.removeListener('sid:tool:call:error', handler);
+  },
+
+  // ============= Browser Automation (AI-powered) =============
+  // Execute a browser action using natural language
+  autoAct: (params: { instruction: string; tabId?: string; waitForNavigation?: boolean; timeout?: number }) =>
+    ipcRenderer.invoke('automation:act', params),
+  
+  // Extract structured data from the page using natural language
+  autoExtract: (params: { instruction: string; schema?: any; tabId?: string }) =>
+    ipcRenderer.invoke('automation:extract', params),
+  
+  // Discover interactive elements on the page
+  autoObserve: (params?: { instruction?: string; tabId?: string; maxElements?: number }) =>
+    ipcRenderer.invoke('automation:observe', params || {}),
+  
+  // Execute a multi-step task using AI planning
+  autoExecuteTask: (params: { goal: string; tabId?: string; maxSteps?: number }) =>
+    ipcRenderer.invoke('automation:execute-task', params),
+  
+  // Cancel an automation task
+  autoCancelTask: (taskId: string) => ipcRenderer.invoke('automation:cancel-task', taskId),
+  
+  // Get automation service status
+  autoStatus: () => ipcRenderer.invoke('automation:status'),
+  
+  // Automation events
+  onAutomationProgress: (callback: (data: { taskId: string; step: number; totalSteps: number; instruction: string; status: string }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('automation:progress', handler);
+    return () => ipcRenderer.removeListener('automation:progress', handler);
+  },
+  onAutomationComplete: (callback: (data: { taskId: string; success: boolean; results: any[] }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('automation:complete', handler);
+    return () => ipcRenderer.removeListener('automation:complete', handler);
+  },
+  onAutomationError: (callback: (data: { taskId: string; error: string; step?: any }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('automation:error', handler);
+    return () => ipcRenderer.removeListener('automation:error', handler);
+  },
+
+  // ============= Music Visualizer =============
+  // Playback controls
+  musicControl: (command: { action: string; tabId: string; time?: number; level?: number }) => 
+    ipcRenderer.invoke('music:control', command),
+  musicPlay: (tabId: string) => ipcRenderer.invoke('music:control', { action: 'play', tabId }),
+  musicPause: (tabId: string) => ipcRenderer.invoke('music:control', { action: 'pause', tabId }),
+  musicToggle: (tabId: string) => ipcRenderer.invoke('music:control', { action: 'toggle', tabId }),
+  musicNext: (tabId: string) => ipcRenderer.invoke('music:control', { action: 'next', tabId }),
+  musicPrevious: (tabId: string) => ipcRenderer.invoke('music:control', { action: 'previous', tabId }),
+  musicSeek: (tabId: string, time: number) => ipcRenderer.invoke('music:control', { action: 'seek', tabId, time }),
+  musicVolume: (tabId: string, level: number) => ipcRenderer.invoke('music:control', { action: 'volume', tabId, level }),
+
+  // Vibrancy
+  toggleMusicVibrancy: (tabId: string) => ipcRenderer.invoke('music:toggle-vibrancy', { tabId }),
+  
+  // Visualization
+  setMusicVisualization: (tabId: string, type: string) => 
+    ipcRenderer.invoke('music:set-visualization', { tabId, type }),
+  
+  // State queries
+  getMusicState: (tabId: string) => ipcRenderer.invoke('music:get-state', tabId),
+  getAllMusicTabs: () => ipcRenderer.invoke('music:get-all-tabs'),
+  getMusicVibrancy: () => ipcRenderer.invoke('music:get-vibrancy'),
+  
+  // Desktop media (Spotify/Apple Music desktop apps)
+  activateDesktopMusicApp: () => ipcRenderer.invoke('music:activate-desktop-app'),
+  hideDesktopMusicTab: (tabId: string) => ipcRenderer.invoke('music:hide-desktop-tab', tabId),
+  
+  // Event listeners
+  onMusicStateUpdate: (callback: (state: any) => void) => {
+    const handler = (_: any, state: any) => callback(state);
+    ipcRenderer.on('music:state-update', handler);
+    return () => ipcRenderer.removeListener('music:state-update', handler);
+  },
+  onMusicAudioData: (callback: (data: { tabId: string; audioData: any }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('music:audio-data', handler);
+    return () => ipcRenderer.removeListener('music:audio-data', handler);
+  },
+  onMusicTrackChanged: (callback: (data: { tabId: string; track: any }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('music:track-changed', handler);
+    return () => ipcRenderer.removeListener('music:track-changed', handler);
+  },
+  onMusicPlaybackChanged: (callback: (data: { tabId: string; playback: any }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('music:playback-changed', handler);
+    return () => ipcRenderer.removeListener('music:playback-changed', handler);
+  },
+  onMusicArtworkChanged: (callback: (data: { tabId: string; artwork: any }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('music:artwork-changed', handler);
+    return () => ipcRenderer.removeListener('music:artwork-changed', handler);
+  },
+  onMusicColorsExtracted: (callback: (data: { tabId: string; colors: any }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('music:colors-extracted', handler);
+    return () => ipcRenderer.removeListener('music:colors-extracted', handler);
+  },
+  onMusicVibrancyChanged: (callback: (state: any) => void) => {
+    const handler = (_: any, state: any) => callback(state);
+    ipcRenderer.on('music:vibrancy-changed', handler);
+    return () => ipcRenderer.removeListener('music:vibrancy-changed', handler);
+  },
+  onMusicTabRemoved: (callback: (data: { tabId: string }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('music:tab-removed', handler);
+    return () => ipcRenderer.removeListener('music:tab-removed', handler);
+  },
+
+  // ============= Mini Player =============
+  // Open content in mini player
+  openInMiniPlayer: (tabId: string) => ipcRenderer.invoke('mini-player:open-tab', tabId),
+  openUrlInMiniPlayer: (data: { url: string; title?: string; sourceTabId?: string }) => 
+    ipcRenderer.invoke('mini-player:open', data),
+  
+  // Mini player controls
+  miniPlayerClose: () => ipcRenderer.invoke('mini-player:close'),
+  miniPlayerShow: () => ipcRenderer.invoke('mini-player:show'),
+  miniPlayerHide: () => ipcRenderer.invoke('mini-player:hide'),
+  miniPlayerToggle: () => ipcRenderer.invoke('mini-player:toggle'),
+  miniPlayerIsVisible: () => ipcRenderer.invoke('mini-player:is-visible'),
+  
+  // Cross-window tab transfer
+  miniPlayerGetBounds: () => ipcRenderer.invoke('mini-player:get-bounds'),
+  miniPlayerIsPointInside: (point: { x: number; y: number }) => ipcRenderer.invoke('mini-player:is-point-inside', point),
+  miniPlayerTransferTabFromMain: (data: { url: string; title?: string }) => ipcRenderer.invoke('mini-player:transfer-tab-from-main', data),
+  
+  // Mini player tab management
+  miniPlayerAddTab: (url: string) => ipcRenderer.invoke('mini-player:add-tab', url),
+  miniPlayerCloseTab: (tabId: string) => ipcRenderer.invoke('mini-player:close-tab', tabId),
+  miniPlayerSwitchTab: (tabId: string) => ipcRenderer.invoke('mini-player:switch-tab', tabId),
+  miniPlayerGetTabs: () => ipcRenderer.invoke('mini-player:get-tabs'),
+  miniPlayerRestoreToTab: (tabId?: string) => ipcRenderer.invoke('mini-player:restore-to-tab', tabId),
+  miniPlayerUpdateTabTitle: (tabId: string, title: string) => 
+    ipcRenderer.send('mini-player:update-tab-title', tabId, title),
+  miniPlayerUpdateTabFavicon: (tabId: string, favicon: string) => 
+    ipcRenderer.send('mini-player:update-tab-favicon', tabId, favicon),
+  
+  // Mini player size modes
+  miniPlayerMinimize: () => ipcRenderer.invoke('mini-player:minimize'),
+  miniPlayerExpand: () => ipcRenderer.invoke('mini-player:expand'),
+  miniPlayerRestore: () => ipcRenderer.invoke('mini-player:restore'),
+  miniPlayerToggleSize: () => ipcRenderer.invoke('mini-player:toggle-size'),
+  
+  // Mini player state
+  miniPlayerGetState: () => ipcRenderer.invoke('mini-player:get-state'),
+  miniPlayerSetPosition: (pos: { x: number; y: number }) => 
+    ipcRenderer.invoke('mini-player:set-position', pos),
+  miniPlayerSetSize: (size: { width: number; height: number }) => 
+    ipcRenderer.invoke('mini-player:set-size', size),
+  
+  // Mini player event listeners
+  onMiniPlayerTabsUpdated: (callback: (tabs: any[]) => void) => {
+    const handler = (_: any, tabs: any[]) => callback(tabs);
+    ipcRenderer.on('mini-player:tabs-updated', handler);
+    return () => ipcRenderer.removeListener('mini-player:tabs-updated', handler);
+  },
+  onMiniPlayerVibrancyUpdate: (callback: (color: { hex: string; rgb: string }) => void) => {
+    const handler = (_: any, color: { hex: string; rgb: string }) => callback(color);
+    ipcRenderer.on('mini-player:vibrancy-update', handler);
+    return () => ipcRenderer.removeListener('mini-player:vibrancy-update', handler);
+  },
+  onMiniPlayerStateChanged: (callback: (state: any) => void) => {
+    const handler = (_: any, state: any) => callback(state);
+    ipcRenderer.on('mini-player:state-changed', handler);
+    return () => ipcRenderer.removeListener('mini-player:state-changed', handler);
+  },
+  
+  // Open mini player from context menu
+  onMiniPlayerOpenRequest: (callback: (data: { url: string; title: string }) => void) => {
+    const handler = (_: any, data: { url: string; title: string }) => callback(data);
+    ipcRenderer.on('mini-player:open', handler);
+    return () => ipcRenderer.removeListener('mini-player:open', handler);
+  },
+  
+  // Handle search URL requests from context menu
+  onGetSearchUrlForQuery: (callback: (data: { query: string; openInNewTab?: boolean; openInMiniPlayer?: boolean }) => void) => {
+    const handler = (_: any, data: { query: string; openInNewTab?: boolean; openInMiniPlayer?: boolean }) => callback(data);
+    ipcRenderer.on('get-search-url-for-query', handler);
+    return () => ipcRenderer.removeListener('get-search-url-for-query', handler);
+  },
+  
+  // ==================== BOOST APIS ====================
+  
+  // Boost CRUD
+  boostGetAll: () => ipcRenderer.invoke('boost:get-all'),
+  boostGetForUrl: (url: string) => ipcRenderer.invoke('boost:get-for-url', url),
+  boostCreate: (urlPattern: string, name?: string) => ipcRenderer.invoke('boost:create', urlPattern, name),
+  boostUpdate: (id: string, updates: any) => ipcRenderer.invoke('boost:update', id, updates),
+  boostDelete: (id: string) => ipcRenderer.invoke('boost:delete', id),
+  
+  // Boost presets and options
+  boostGetPresets: () => ipcRenderer.invoke('boost:get-presets'),
+  boostGetFonts: () => ipcRenderer.invoke('boost:get-fonts'),
+  boostApplyPreset: (boostId: string, presetId: string) => ipcRenderer.invoke('boost:apply-preset', boostId, presetId),
+  
+  // Apply boost to current tab
+  boostApplyToTab: (tabId: string) => ipcRenderer.invoke('boost:apply-to-tab', tabId),
+  
+  // Boost window (floating window)
+  boostWindowOpen: (data: { url: string; tabId: string }) => ipcRenderer.invoke('boost-window:open', data),
+  boostWindowClose: () => ipcRenderer.invoke('boost-window:close'),
+  boostWindowToggle: (data: { url: string; tabId: string }) => ipcRenderer.invoke('boost-window:toggle', data),
+  boostWindowIsVisible: () => ipcRenderer.invoke('boost-window:is-visible'),
+  
+  // Boost sidebar (right panel) - new approach
+  setRightSidebarWidth: (width: number) => ipcRenderer.send('set-right-sidebar-width', width),
+  
+  // Boost convenience aliases for BoostSidebar component
+  getBoostForUrl: (url: string) => ipcRenderer.invoke('boost:get-for-url', url),
+  createBoost: (urlPattern: string, name?: string) => ipcRenderer.invoke('boost:create', urlPattern, name),
+  updateBoost: (id: string, updates: any) => ipcRenderer.invoke('boost:update', id, updates),
+  deleteBoost: (id: string) => ipcRenderer.invoke('boost:delete', id),
+  applyBoostToTab: (tabId: string, boostId?: string) => ipcRenderer.invoke('boost:apply-to-tab', tabId, boostId),
+  
+  // Vibrancy mode - sync boost with music visualizer
+  boostVibrancyEnable: (tabId?: string) => ipcRenderer.invoke('boost:vibrancy-enable', tabId),
+  boostVibrancyDisable: () => ipcRenderer.invoke('boost:vibrancy-disable'),
+  boostVibrancyStatus: () => ipcRenderer.invoke('boost:vibrancy-status'),
+  boostVibrancyColor: () => ipcRenderer.invoke('boost:vibrancy-color'),
+  
+  // Listen for vibrancy color changes (for default page background)
+  onBoostVibrancyColorChange: (callback: (color: string) => void) => {
+    const handler = (_: any, color: string) => callback(color);
+    ipcRenderer.on('boost:vibrancy-color-changed', handler);
+    return () => ipcRenderer.removeListener('boost:vibrancy-color-changed', handler);
+  },
+  
+  // ==================== CLEANSE APIS ====================
+  
+  // Start cleanse process for a tab
+  cleanseStart: (tabId: string) => ipcRenderer.invoke('cleanse:start', tabId),
+  
+  // Get cleanse progress
+  cleanseGetProgress: (sessionId: string) => ipcRenderer.invoke('cleanse:progress', sessionId),
+  
+  // Get cleansed document
+  cleanseGetDocument: (sessionId: string) => ipcRenderer.invoke('cleanse:get-document', sessionId),
+  
+  // Ask question about document
+  cleanseAsk: (request: { sessionId: string; question: string }) => 
+    ipcRenderer.invoke('cleanse:ask', request),
+  
+  // Cancel ongoing cleanse
+  cleanseCancel: (sessionId: string) => ipcRenderer.invoke('cleanse:cancel', sessionId),
+  
+  // Copy document content
+  cleanseCopy: (sessionId: string, format: 'markdown' | 'html' | 'text') => 
+    ipcRenderer.invoke('cleanse:copy', sessionId, format),
+  
+  // Get session by ID
+  cleanseGetSession: (sessionId: string) => ipcRenderer.invoke('cleanse:get-session', sessionId),
+  
+  // Get session for a tab
+  cleanseGetSessionForTab: (tabId: string) => ipcRenderer.invoke('cleanse:get-session-for-tab', tabId),
+  
+  // Check if URL is a search engine page
+  cleanseIsSearchPage: (url: string) => ipcRenderer.invoke('cleanse:is-search-page', url),
+  
+  // Get cached cleanse document for URL
+  cleanseGetCached: (url: string) => ipcRenderer.invoke('cleanse:get-cached', url),
+  
+  // Clear cleanse session for a tab (on domain change)
+  cleanseClearForTab: (tabId: string) => ipcRenderer.invoke('cleanse:clear-for-tab', tabId),
+  
+  // Listen for cleanse progress updates
+  onCleanseProgress: (callback: (data: { sessionId: string; stage: string; progress: number; message: string }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('cleanse:progress', handler);
+    return () => ipcRenderer.removeListener('cleanse:progress', handler);
+  },
+  
+  // Listen for cleanse Q&A answer chunks (streaming)
+  onCleanseAnswerChunk: (callback: (data: { sessionId: string; chunk: string; done: boolean; citations?: any[] }) => void) => {
+    const handler = (_: any, data: any) => callback(data);
+    ipcRenderer.on('cleanse:answer-chunk', handler);
+    return () => ipcRenderer.removeListener('cleanse:answer-chunk', handler);
+  },
+  
+  // ==================== SID 2.0 MEMORY APIS ====================
+  // Persistent memory for voice assistant - remembers all conversations and browser activity
+  
+  // Initialize memory service
+  memoryInitialize: () => ipcRenderer.invoke('memory:initialize'),
+  
+  // Conversation memory
+  memoryStoreMessage: (message: {
+    sessionId: string;
+    timestamp: number;
+    role: 'user' | 'assistant' | 'system';
+    content: string;
+    topics?: string[];
+    sentiment?: 'positive' | 'negative' | 'neutral';
+    importance?: number;
+    browserContext?: { activeUrl?: string; activeTitle?: string; tabCount?: number };
+    tokenCount?: number;
+    metadata?: Record<string, any>;
+  }) => ipcRenderer.invoke('memory:store-message', message),
+  
+  memoryGetSessionHistory: (sessionId: string, limit?: number) => 
+    ipcRenderer.invoke('memory:get-session-history', sessionId, limit),
+  
+  memoryGetRecentMessages: (limit?: number) => 
+    ipcRenderer.invoke('memory:get-recent-messages', limit),
+  
+  memorySearchConversations: (query: string, options?: { 
+    limit?: number; 
+    timeRange?: { start?: number; end?: number } 
+  }) => ipcRenderer.invoke('memory:search-conversations', query, options),
+  
+  memoryGetByTopic: (topic: string, limit?: number) => 
+    ipcRenderer.invoke('memory:get-by-topic', topic, limit),
+  
+  // Semantic memory (user facts)
+  memoryStoreFact: (fact: { 
+    category: string; 
+    fact: string; 
+    confidence: number; 
+    sourceIds: string[] 
+  }) => ipcRenderer.invoke('memory:store-fact', fact),
+  
+  memoryGetFactsByCategory: (category: string) => 
+    ipcRenderer.invoke('memory:get-facts-by-category', category),
+  
+  memoryGetAllFacts: (minConfidence?: number) => 
+    ipcRenderer.invoke('memory:get-all-facts', minConfidence),
+  
+  // Browser memory
+  memoryStoreBrowserActivity: (activity: {
+    type: 'history' | 'bookmark' | 'tab_session' | 'download' | 'search';
+    url?: string;
+    title?: string;
+    content?: string;
+    timestamp: number;
+    visitCount?: number;
+    duration?: number;
+    metadata?: Record<string, any>;
+  }) => ipcRenderer.invoke('memory:store-browser-activity', activity),
+  
+  memoryGetBrowserHistory: (limit?: number) => 
+    ipcRenderer.invoke('memory:get-browser-history', limit),
+  
+  memoryGetFrequentSites: (limit?: number) => 
+    ipcRenderer.invoke('memory:get-frequent-sites', limit),
+  
+  memorySearchBrowserHistory: (query: string, limit?: number) => 
+    ipcRenderer.invoke('memory:search-browser-history', query, limit),
+  
+  memoryStoreSearchQuery: (query: string) => 
+    ipcRenderer.invoke('memory:store-search-query', query),
+  
+  memoryGetRecentSearches: (limit?: number) => 
+    ipcRenderer.invoke('memory:get-recent-searches', limit),
+  
+  // Context building for AI
+  memoryBuildContext: (options?: {
+    currentQuery?: string;
+    sessionId?: string;
+    maxTokens?: number;
+    includeUserFacts?: boolean;
+    includeBrowserHistory?: boolean;
+  }) => ipcRenderer.invoke('memory:build-context', options),
+  
+  memoryGetContextPrompt: (options?: {
+    currentQuery?: string;
+    sessionId?: string;
+    maxTokens?: number;
+  }) => ipcRenderer.invoke('memory:get-context-prompt', options),
+  
+  memoryGetBrowserState: () => ipcRenderer.invoke('memory:get-browser-state'),
+  
+  // Memory management
+  memoryGetStats: () => ipcRenderer.invoke('memory:get-stats'),
+  memoryClearAll: () => ipcRenderer.invoke('memory:clear-all'),
+  memoryClearConversations: () => ipcRenderer.invoke('memory:clear-conversations'),
+  memoryClearBrowser: () => ipcRenderer.invoke('memory:clear-browser'),
+  memoryExport: () => ipcRenderer.invoke('memory:export'),
+  
+  // Memory event listeners
+  onMemoryMessageStored: (callback: (message: any) => void) => {
+    const handler = (_: any, message: any) => callback(message);
+    ipcRenderer.on('memory:message-stored', handler);
+    return () => ipcRenderer.removeListener('memory:message-stored', handler);
+  },
+  onMemoryFactStored: (callback: (fact: any) => void) => {
+    const handler = (_: any, fact: any) => callback(fact);
+    ipcRenderer.on('memory:fact-stored', handler);
+    return () => ipcRenderer.removeListener('memory:fact-stored', handler);
+  },
+  onMemoriesCleared: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('memory:cleared', handler);
+    return () => ipcRenderer.removeListener('memory:cleared', handler);
+  },
+});
+
+// Also expose as electronAPI for mini player window
+contextBridge.exposeInMainWorld('electronAPI', {
+  // Mini player specific APIs (for use in mini player window)
+  getMiniPlayerTabs: () => ipcRenderer.invoke('mini-player:get-tabs'),
+  miniPlayerAddTab: (url: string) => ipcRenderer.invoke('mini-player:add-tab', url),
+  miniPlayerSwitchTab: (tabId: string) => ipcRenderer.invoke('mini-player:switch-tab', tabId),
+  miniPlayerCloseTab: (tabId: string) => ipcRenderer.invoke('mini-player:close-tab', tabId),
+  miniPlayerRestoreToTab: (tabId?: string) => ipcRenderer.invoke('mini-player:restore-to-tab', tabId),
+  miniPlayerMinimize: () => ipcRenderer.invoke('mini-player:minimize'),
+  miniPlayerExpand: () => ipcRenderer.invoke('mini-player:expand'),
+  miniPlayerToggleSize: () => ipcRenderer.invoke('mini-player:toggle-size'),
+  miniPlayerClose: () => ipcRenderer.invoke('mini-player:close'),
+  miniPlayerUpdateTabTitle: (tabId: string, title: string) => 
+    ipcRenderer.send('mini-player:update-tab-title', tabId, title),
+  miniPlayerUpdateTabFavicon: (tabId: string, favicon: string) => 
+    ipcRenderer.send('mini-player:update-tab-favicon', tabId, favicon),
+  startWindowDrag: () => ipcRenderer.send('mini-player:start-drag'),
+  
+  // Event listeners
+  onMiniPlayerTabsUpdated: (callback: (tabs: any[]) => void) => {
+    const handler = (_: any, tabs: any[]) => callback(tabs);
+    ipcRenderer.on('mini-player:tabs-updated', handler);
+    return () => ipcRenderer.removeListener('mini-player:tabs-updated', handler);
+  },
+  onMiniPlayerVibrancyUpdate: (callback: (color: { hex: string; rgb: string }) => void) => {
+    const handler = (_: any, color: { hex: string; rgb: string }) => callback(color);
+    ipcRenderer.on('mini-player:vibrancy-update', handler);
+    return () => ipcRenderer.removeListener('mini-player:vibrancy-update', handler);
+  },
 });

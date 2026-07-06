@@ -1,0 +1,164 @@
+/**
+ * MusicTabIndicator CSS
+ * Compact music controls for tab bar
+ * Optimized CSS-only animations
+ */
+
+/* Main container - optimized to fit within tab width */
+.music-tab-indicator {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 2px;
+  margin: 1px 0;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.2);
+  height: 16px;
+  max-width: 72px; /* Reduced to prevent overflow */
+  min-width: 0; /* Allow shrinking */
+  flex-shrink: 1;
+  overflow: hidden;
+  --music-color: #6366f1;
+  /* Smooth transition for color changes when switching songs */
+  transition: background 0.6s ease-out, box-shadow 0.6s ease-out;
+}
+
+.music-tab-indicator-compact {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 16px;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+/* Soundwave Visualizer */
+.music-soundwave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 12px;
+  padding: 0 1px;
+  flex-shrink: 0;
+  /* CSS variable for color transitions */
+  --bar-color: #6366f1;
+  /* Smooth transition for color variable changes */
+  transition: --bar-color 0.6s ease-out;
+}
+
+.music-soundwave-bar {
+  width: 2px;
+  height: 3px;
+  border-radius: 1px;
+  /* Use CSS variable for background - enables smooth transitions */
+  background-color: var(--bar-color, #6366f1);
+  /* CPU optimization: use transform instead of height */
+  transform-origin: bottom;
+  /* Smooth color transition for song switches */
+  transition: background-color 0.6s ease-out;
+}
+
+/* Static state - small bars */
+.music-soundwave:not(.playing) .music-soundwave-bar {
+  transform: scaleY(1);
+  opacity: 0.5;
+}
+
+/* Playing state - animated bars using GPU-accelerated transform */
+.music-soundwave.playing .music-soundwave-bar {
+  animation: soundwave-bounce 0.8s ease-in-out infinite alternate;
+  opacity: 1;
+}
+
+.music-soundwave.playing .music-soundwave-bar:nth-child(1) {
+  animation-delay: 0s;
+  animation-duration: 0.6s;
+}
+
+.music-soundwave.playing .music-soundwave-bar:nth-child(2) {
+  animation-delay: 0.15s;
+  animation-duration: 0.7s;
+}
+
+.music-soundwave.playing .music-soundwave-bar:nth-child(3) {
+  animation-delay: 0.2s;
+  animation-duration: 0.75s;
+}
+
+.music-soundwave.playing .music-soundwave-bar:nth-child(4) {
+  animation-delay: 0.25s;
+  animation-duration: 0.65s;
+}
+
+.music-soundwave.playing .music-soundwave-bar:nth-child(5) {
+  animation-delay: 0.3s;
+  animation-duration: 0.7s;
+}
+
+/* GPU-accelerated animation using transform instead of height */
+@keyframes soundwave-bounce {
+  0% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(2.5); /* Reduced to fit within container */
+  }
+}
+
+/* Control buttons - compact */
+.music-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+  /* Smooth transitions for hover */
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.music-tab-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+}
+
+.music-tab-btn:active {
+  background: rgba(255, 255, 255, 0.25);
+  transform: scale(0.9);
+}
+
+/* Play/Pause button - slightly larger than others */
+.music-tab-btn-play {
+  width: 14px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.music-tab-btn-play:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Focus states for accessibility */
+.music-tab-btn:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--music-color, #6366f1);
+}
+
+.music-tab-btn:focus:not(:focus-visible) {
+  box-shadow: none;
+}
+
+/* SVG icons */
+.music-tab-btn svg {
+  flex-shrink: 0;
+}

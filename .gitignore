@@ -17,9 +17,19 @@ release/
 
 # Environment
 .env
-.env.local
-.env.development
-.env.production
+.env.*
+!.env.example
+!.env.*.example
+
+# Editor / local tooling
+.cursor/
+
+# Local data (may contain user credentials)
+monorepo/apps/backend/data/
+
+# Backup files
+*.backup
+*.backup-*
 
 # Logs
 *.log

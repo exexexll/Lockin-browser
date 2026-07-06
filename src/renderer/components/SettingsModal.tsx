@@ -13,6 +13,7 @@ import {
   Moon,
   Sun,
   Lock,
+  Unlock,
   Globe,
   Copy,
   Loader2,
@@ -193,6 +194,205 @@ const ACCENT_COLORS = [
   { name: 'Blue', value: '#3b82f6' },
 ];
 
+// Keyword Whitelist Manager Component
+const KeywordWhitelistManager: React.FC = () => {
+  const [keywords, setKeywords] = useState<string[]>([]);
+  const [newKeyword, setNewKeyword] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadKeywords();
+  }, []);
+
+  const loadKeywords = async () => {
+    try {
+      const list = await window.lockin?.getKeywordWhitelist?.() || [];
+      setKeywords(list);
+    } catch (e) {
+      console.error('Failed to load keyword whitelist:', e);
+    }
+    setLoading(false);
+  };
+
+  const addKeyword = async () => {
+    const keyword = newKeyword.trim().toLowerCase();
+    if (!keyword || keyword.length < 2 || keywords.includes(keyword)) return;
+    
+    try {
+      await window.lockin?.addKeywordToWhitelist?.(keyword);
+      setKeywords([...keywords, keyword].sort());
+      setNewKeyword('');
+    } catch (e) {
+      console.error('Failed to add keyword:', e);
+    }
+  };
+
+  const removeKeyword = async (keyword: string) => {
+    try {
+      await window.lockin?.removeKeywordFromWhitelist?.(keyword);
+      setKeywords(keywords.filter(k => k !== keyword));
+    } catch (e) {
+      console.error('Failed to remove keyword:', e);
+    }
+  };
+
+  if (loading) {
+    return <div className="text-white/40 text-sm">Loading...</div>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* Add new keyword */}
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={newKeyword}
+          onChange={(e) => setNewKeyword(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && addKeyword()}
+          placeholder="Enter keyword (e.g., economics)"
+          className="flex-1 px-3 py-2 rounded-lg bg-black/30 border border-white/10 text-sm text-white placeholder-white/30 focus:border-green-500/50 transition-colors"
+        />
+        <button
+          onClick={addKeyword}
+          disabled={!newKeyword.trim() || newKeyword.trim().length < 2}
+          className="px-4 py-2 rounded-lg bg-green-500/20 hover:bg-green-500/30 text-green-400 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          Add
+        </button>
+      </div>
+      
+      {/* Keyword items */}
+      <div className="max-h-32 overflow-y-auto space-y-1">
+        {keywords.length === 0 ? (
+          <p className="text-white/30 text-xs py-2">No keywords whitelisted yet</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {keywords.map((keyword) => (
+              <div
+                key={keyword}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-500/10 border border-green-500/20 group"
+              >
+                <span className="text-xs text-green-400">{keyword}</span>
+                <button
+                  onClick={() => removeKeyword(keyword)}
+                  className="p-0.5 rounded-full hover:bg-red-500/20 text-green-400/60 hover:text-red-400 transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// Whitelist Manager Component
+const WhitelistManager: React.FC = () => {
+  const [whitelist, setWhitelist] = useState<string[]>([]);
+  const [newDomain, setNewDomain] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadWhitelist();
+    
+    // Listen for whitelist updates from main process (e.g., when user clicks "Always allow" in BrowserView)
+    const unsubscribe = window.lockin?.onWhitelistUpdated?.((list: string[]) => {
+      console.log('[WhitelistManager] Received whitelist update:', list);
+      setWhitelist(list.sort());
+    });
+    
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  const loadWhitelist = async () => {
+    try {
+      const list = await window.lockin?.getContentWhitelist?.() || [];
+      setWhitelist(list);
+    } catch (e) {
+      console.error('Failed to load whitelist:', e);
+    }
+    setLoading(false);
+  };
+
+  const addDomain = async () => {
+    const domain = newDomain.trim().toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, '').replace(/\/.*$/, '');
+    if (!domain || whitelist.includes(domain)) return;
+    
+    try {
+      await window.lockin?.addToContentWhitelist?.(domain);
+      setWhitelist([...whitelist, domain].sort());
+      setNewDomain('');
+    } catch (e) {
+      console.error('Failed to add domain:', e);
+    }
+  };
+
+  const removeDomain = async (domain: string) => {
+    try {
+      await window.lockin?.removeFromContentWhitelist?.(domain);
+      setWhitelist(whitelist.filter(d => d !== domain));
+    } catch (e) {
+      console.error('Failed to remove domain:', e);
+    }
+  };
+
+  if (loading) {
+    return <div className="text-white/40 text-sm">Loading...</div>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* Add new domain */}
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={newDomain}
+          onChange={(e) => setNewDomain(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && addDomain()}
+          placeholder="Enter domain (e.g., example.com)"
+          className="flex-1 px-3 py-2 rounded-lg bg-black/30 border border-white/10 text-sm text-white placeholder-white/30 focus:border-indigo-500/50 transition-colors"
+        />
+        <button
+          onClick={addDomain}
+          disabled={!newDomain.trim()}
+          className="px-4 py-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-400 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          Add
+        </button>
+      </div>
+      
+      {/* Whitelist items */}
+      <div className="max-h-40 overflow-y-auto space-y-1">
+        {whitelist.length === 0 ? (
+          <p className="text-white/30 text-xs py-2">No sites whitelisted yet</p>
+        ) : (
+          whitelist.map((domain) => (
+            <div
+              key={domain}
+              className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 group"
+            >
+              <div className="flex items-center gap-2">
+                <Globe className="w-3.5 h-3.5 text-white/40" />
+                <span className="text-sm text-white/80">{domain}</span>
+              </div>
+              <button
+                onClick={() => removeDomain(domain)}
+                className="p-1 rounded hover:bg-red-500/20 text-white/40 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
 const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   theme,
@@ -342,7 +542,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     await window.lockin.updatePrivacySettings(newSettings);
   };
 
+  const [clearingData, setClearingData] = useState<string | null>(null);
+  
   const handleClearData = async (type: string) => {
+    setClearingData(type);
+    try {
     const options: Record<string, boolean> = {
       history: type === 'history' || type === 'all',
       cookies: type === 'cookies' || type === 'all',
@@ -352,7 +556,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       formData: type === 'all',
       passwords: false,
     };
-    await window.lockin.clearBrowsingData(options);
+      const result = await window.lockin.clearBrowsingData(options);
+      if (result?.success) {
+        alert(`Successfully cleared ${type === 'all' ? 'all browsing data' : type}!`);
+      } else {
+        alert(`Failed to clear ${type}. Please try again.`);
+      }
+    } catch (error) {
+      console.error('Error clearing data:', error);
+      alert(`Error clearing ${type}: ${error}`);
+    } finally {
+      setClearingData(null);
+    }
   };
 
   const tabs = [
@@ -754,13 +969,60 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       key={type}
                       onClick={() => handleClearData(type)}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-sm transition-colors"
+                      disabled={clearingData !== null}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
+                        clearingData === type 
+                          ? 'bg-red-500/30 text-red-300 cursor-wait' 
+                          : clearingData !== null
+                            ? 'bg-red-500/5 text-red-400/50 cursor-not-allowed'
+                            : 'bg-red-500/10 hover:bg-red-500/20 text-red-400'
+                      }`}
                     >
-                      <Trash2 className="w-4 h-4" />
-                      Clear {type.charAt(0).toUpperCase() + type.slice(1)}
+                      <Trash2 className={`w-4 h-4 ${clearingData === type ? 'animate-pulse' : ''}`} />
+                      {clearingData === type ? 'Clearing...' : `Clear ${type.charAt(0).toUpperCase() + type.slice(1)}`}
                     </button>
                   ))}
                 </div>
+              </div>
+              
+              {/* Focus Lock Emergency Reset */}
+              <div className="pt-4 border-t border-white/5">
+                <p className="text-sm font-medium text-white mb-2">Focus Lock Reset</p>
+                <p className="text-xs text-white/40 mb-3">
+                  If Focus Lock is stuck or blocking apps after your session ended, use this to force reset it.
+                </p>
+                <button
+                  onClick={async () => {
+                    try {
+                      await window.lockin?.focusLockForceUnlock?.();
+                      alert('Focus Lock has been reset. You can now access other apps.');
+                    } catch {
+                      alert('Failed to reset Focus Lock. Please try again.');
+                    }
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 text-sm transition-colors"
+                >
+                  <Unlock className="w-4 h-4" />
+                  Force Unlock Focus Lock
+                </button>
+              </div>
+              
+              {/* Content Filter Whitelist */}
+              <div className="pt-4 border-t border-white/5">
+                <p className="text-sm font-medium text-white mb-2">Always Allowed Sites</p>
+                <p className="text-xs text-white/40 mb-3">
+                  Sites on this list will never be blocked, regardless of your focus session goals.
+                </p>
+                <WhitelistManager />
+              </div>
+              
+              {/* Keyword Whitelist */}
+              <div className="pt-4 border-t border-white/5">
+                <p className="text-sm font-medium text-white mb-2">Always Allowed Keywords</p>
+                <p className="text-xs text-white/40 mb-3">
+                  Search queries or URLs containing these keywords will never be blocked. Useful for research topics.
+                </p>
+                <KeywordWhitelistManager />
               </div>
             </div>
           )}

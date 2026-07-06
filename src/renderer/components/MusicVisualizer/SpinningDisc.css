@@ -1,0 +1,327 @@
+/**
+ * SpinningDisc Styles
+ * Vinyl record animation with album artwork
+ */
+
+.spinning-disc-container {
+  --disc-size: 200px;
+  --vibrant: #6366f1;
+  --dark-vibrant: #4338ca;
+  --light-vibrant: #a5b4fc;
+  --muted: #64748b;
+  
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+}
+
+/* Glow effect behind disc */
+.disc-glow {
+  position: absolute;
+  width: var(--disc-size);
+  height: var(--disc-size);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--vibrant) 0%,
+    transparent 70%
+  );
+  opacity: 0;
+  filter: blur(30px);
+  transition: opacity 0.5s ease;
+}
+
+.spinning-disc-container.playing .disc-glow {
+  opacity: 0.5;
+  animation: glow-pulse 2s ease-in-out infinite;
+}
+
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0.3; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(1.1); }
+}
+
+/* Main disc */
+.disc {
+  position: relative;
+  width: var(--disc-size);
+  height: var(--disc-size);
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    #1a1a1a 0%,
+    #2d2d2d 30%,
+    #1a1a1a 50%,
+    #2d2d2d 70%,
+    #1a1a1a 100%
+  );
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.4),
+    inset 0 2px 10px rgba(255, 255, 255, 0.05),
+    inset 0 -2px 10px rgba(0, 0, 0, 0.2);
+  transition: box-shadow 0.3s ease;
+}
+
+.spinning-disc-container.playing .disc {
+  box-shadow:
+    0 8px 40px rgba(0, 0, 0, 0.6),
+    0 0 30px var(--vibrant),
+    inset 0 2px 10px rgba(255, 255, 255, 0.05),
+    inset 0 -2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.spinning-disc-container.paused .disc {
+  transition: transform 0.5s ease-out;
+}
+
+/* Vinyl grooves */
+.disc-vinyl {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.groove {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.groove-1 {
+  inset: 25%;
+  border-color: rgba(0, 0, 0, 0.4);
+}
+
+.groove-2 {
+  inset: 30%;
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.groove-3 {
+  inset: 35%;
+  border-color: rgba(0, 0, 0, 0.3);
+}
+
+.groove-4 {
+  inset: 38%;
+  border-color: rgba(0, 0, 0, 0.25);
+}
+
+.groove-5 {
+  inset: 10%;
+  border-width: 2px;
+  border-color: rgba(0, 0, 0, 0.2);
+}
+
+/* Album art label in center */
+.disc-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 45%;
+  height: 45%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(135deg, #333 0%, #222 100%);
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.3),
+    inset 0 1px 3px rgba(255, 255, 255, 0.1);
+}
+
+.disc-label img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.disc-label-default {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.disc-label-default svg {
+  width: 40%;
+  height: 40%;
+}
+
+/* Center hole */
+.disc-hole {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 8%;
+  height: 8%;
+  border-radius: 50%;
+  background: #0a0a0a;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(255, 255, 255, 0.05);
+}
+
+/* Shine effect */
+.disc-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    transparent 0%,
+    transparent 40%,
+    rgba(255, 255, 255, 0.03) 45%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0.03) 55%,
+    transparent 60%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+/* Reflection */
+.disc-reflection {
+  position: absolute;
+  width: var(--disc-size);
+  height: calc(var(--disc-size) * 0.4);
+  top: calc(var(--disc-size) + 10px);
+  border-radius: 50%;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.2),
+    transparent
+  );
+  transform-origin: center top;
+  transform: scaleY(-1);
+  opacity: 0.15;
+  filter: blur(2px);
+  mask-image: linear-gradient(to bottom, black, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent);
+}
+
+.disc-reflection .disc-label {
+  width: 45%;
+  height: calc(45% * 2.5);
+  transform: translate(-50%, -50%) scaleY(2.5);
+}
+
+/* Track info */
+.disc-track-info {
+  text-align: center;
+  margin-top: calc(var(--disc-size) * 0.15);
+}
+
+.disc-track-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 4px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.disc-track-artist {
+  font-size: 14px;
+  color: var(--light-vibrant);
+  opacity: 0.8;
+}
+
+/* Controls */
+.disc-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.disc-control {
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(10px);
+}
+
+.disc-control:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.1);
+}
+
+.disc-control:active {
+  transform: scale(0.95);
+}
+
+.disc-control svg {
+  width: 24px;
+  height: 24px;
+}
+
+.disc-control.play-pause {
+  width: 56px;
+  height: 56px;
+  background: var(--vibrant);
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4);
+}
+
+.disc-control.play-pause:hover {
+  background: var(--light-vibrant);
+  box-shadow: 0 6px 30px rgba(99, 102, 241, 0.5);
+}
+
+.disc-control.play-pause svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* Status text */
+.disc-status {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.4);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin-top: 8px;
+}
+
+.spinning-disc-container.playing .disc-status {
+  color: var(--light-vibrant);
+}
+
+/* Responsive sizing */
+@media (max-width: 600px) {
+  .spinning-disc-container {
+    --disc-size: 150px;
+  }
+  
+  .disc-track-title {
+    font-size: 16px;
+  }
+  
+  .disc-track-artist {
+    font-size: 12px;
+  }
+  
+  .disc-control {
+    width: 36px;
+    height: 36px;
+  }
+  
+  .disc-control.play-pause {
+    width: 48px;
+    height: 48px;
+  }
+}
+

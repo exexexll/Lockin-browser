@@ -245,6 +245,39 @@ export class DatabaseService {
       )
     `);
 
+    // Sid Chat History - Conversations table
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS sid_conversations (
+        id TEXT PRIMARY KEY,
+        title TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        profile_id TEXT,
+        mode TEXT DEFAULT 'voice',
+        is_pinned BOOLEAN DEFAULT 0,
+        FOREIGN KEY (profile_id) REFERENCES profiles(id)
+      )
+    `);
+
+    // Sid Chat Messages table
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS sid_messages (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+        metadata TEXT,
+        FOREIGN KEY (conversation_id) REFERENCES sid_conversations(id) ON DELETE CASCADE
+      )
+    `);
+
+    // Create index for faster message lookups
+    this.db.run(`
+      CREATE INDEX IF NOT EXISTS idx_sid_messages_conversation 
+      ON sid_messages(conversation_id)
+    `);
+
     this.saveDatabase();
   }
 
@@ -333,7 +366,8 @@ export class DatabaseService {
   }
 
   // ===== SESSION METHODS =====
-  createSession(id: string, profileId: string | null, goal: string, context: string, files: string[]): void {
+  // files can be strings or objects with name/path/summary
+  createSession(id: string, profileId: string | null, goal: string, context: string, files: any[]): void {
     // Store timestamp as ISO string to avoid UTC/local timezone issues
     const startedAt = new Date().toISOString();
     this.runQuery(
@@ -361,6 +395,16 @@ export class DatabaseService {
     const fields = Object.keys(data).map(key => `${key} = ?`).join(', ');
     const values = [...Object.values(data), id];
     this.runQuery(`UPDATE sessions SET ${fields} WHERE id = ?`, values);
+  }
+
+  /**
+   * Update session context and files (for background file processing)
+   */
+  updateSessionContext(id: string, context: string, files: any[]): void {
+    this.runQuery(
+      `UPDATE sessions SET context = ?, files = ? WHERE id = ?`,
+      [context, JSON.stringify(files), id]
+    );
   }
 
   endSession(id: string, summary: string, focusScore: number, keyInsights?: string[], improvements?: string[]): void {
@@ -625,6 +669,22 @@ export class DatabaseService {
 
   deleteBookmark(id: string): void {
     this.runQuery('DELETE FROM bookmarks WHERE id = ?', [id]);
+  }
+
+  deleteBookmarkByUrl(url: string, profileId: string | null): boolean {
+    // First check if bookmark exists
+    const existing = this.getOne(
+      'SELECT id FROM bookmarks WHERE url = ? AND profile_id IS ?',
+      [url, profileId]
+    );
+    if (!existing) return false;
+    
+    // Delete it
+    this.runQuery(
+      'DELETE FROM bookmarks WHERE url = ? AND profile_id IS ?', 
+      [url, profileId]
+    );
+    return true;
   }
 
   // ===== BOOKMARK FOLDERS =====
@@ -897,6 +957,191 @@ export class DatabaseService {
       ORDER BY date_group DESC 
       LIMIT ?
     `, [limit]);
+  }
+
+  // ===== SID CHAT HISTORY METHODS =====
+  
+  /**
+   * Create a new conversation
+   */
+  createSidConversation(id: string, title?: string, profileId?: string, mode: 'voice' | 'text' = 'voice'): void {
+    const now = new Date().toISOString();
+    this.runQuery(
+      `INSERT INTO sid_conversations (id, title, created_at, updated_at, profile_id, mode) 
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, title || 'New Conversation', now, now, profileId || null, mode]
+    );
+  }
+
+  /**
+   * Get all conversations, ordered by most recent
+   */
+  getSidConversations(profileId?: string, limit: number = 50): any[] {
+    if (profileId) {
+      return this.getAll(
+        `SELECT * FROM sid_conversations 
+         WHERE profile_id = ? OR profile_id IS NULL
+         ORDER BY is_pinned DESC, updated_at DESC 
+         LIMIT ?`,
+        [profileId, limit]
+      );
+    }
+    return this.getAll(
+      `SELECT * FROM sid_conversations 
+       ORDER BY is_pinned DESC, updated_at DESC 
+       LIMIT ?`,
+      [limit]
+    );
+  }
+
+  /**
+   * Get a single conversation by ID
+   */
+  getSidConversation(conversationId: string): any {
+    return this.getOne(
+      'SELECT * FROM sid_conversations WHERE id = ?',
+      [conversationId]
+    );
+  }
+
+  /**
+   * Update conversation title or pinned status
+   */
+  updateSidConversation(conversationId: string, updates: { title?: string; is_pinned?: boolean }): void {
+    const setParts: string[] = [];
+    const values: any[] = [];
+    
+    if (updates.title !== undefined) {
+      setParts.push('title = ?');
+      values.push(updates.title);
+    }
+    if (updates.is_pinned !== undefined) {
+      setParts.push('is_pinned = ?');
+      values.push(updates.is_pinned ? 1 : 0);
+    }
+    
+    setParts.push('updated_at = ?');
+    values.push(new Date().toISOString());
+    values.push(conversationId);
+    
+    if (setParts.length > 1) {
+      this.runQuery(
+        `UPDATE sid_conversations SET ${setParts.join(', ')} WHERE id = ?`,
+        values
+      );
+    }
+  }
+
+  /**
+   * Delete a conversation and all its messages
+   */
+  deleteSidConversation(conversationId: string): void {
+    this.runQuery('DELETE FROM sid_messages WHERE conversation_id = ?', [conversationId]);
+    this.runQuery('DELETE FROM sid_conversations WHERE id = ?', [conversationId]);
+  }
+
+  /**
+   * Add a message to a conversation
+   */
+  addSidMessage(
+    id: string, 
+    conversationId: string, 
+    role: 'user' | 'assistant', 
+    content: string,
+    metadata?: Record<string, any>
+  ): void {
+    const now = new Date().toISOString();
+    this.runQuery(
+      `INSERT INTO sid_messages (id, conversation_id, role, content, timestamp, metadata) 
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, conversationId, role, content, now, metadata ? JSON.stringify(metadata) : null]
+    );
+    
+    // Update conversation's updated_at timestamp
+    this.runQuery(
+      'UPDATE sid_conversations SET updated_at = ? WHERE id = ?',
+      [now, conversationId]
+    );
+    
+    // Auto-generate title from first user message if title is default
+    if (role === 'user') {
+      const conversation = this.getSidConversation(conversationId);
+      if (conversation && conversation.title === 'New Conversation') {
+        const title = content.length > 50 ? content.substring(0, 50) + '...' : content;
+        this.updateSidConversation(conversationId, { title });
+      }
+    }
+  }
+
+  /**
+   * Get all messages in a conversation
+   */
+  getSidMessages(conversationId: string, limit?: number): any[] {
+    if (limit) {
+      return this.getAll(
+        `SELECT * FROM sid_messages 
+         WHERE conversation_id = ? 
+         ORDER BY timestamp ASC 
+         LIMIT ?`,
+        [conversationId, limit]
+      );
+    }
+    return this.getAll(
+      `SELECT * FROM sid_messages 
+       WHERE conversation_id = ? 
+       ORDER BY timestamp ASC`,
+      [conversationId]
+    );
+  }
+
+  /**
+   * Get the most recent conversation (or create one if none exists)
+   */
+  getOrCreateCurrentSidConversation(profileId?: string): { conversation: any; messages: any[] } {
+    const conversations = this.getSidConversations(profileId, 1);
+    
+    if (conversations.length > 0) {
+      const conversation = conversations[0];
+      const messages = this.getSidMessages(conversation.id);
+      return { conversation, messages };
+    }
+    
+    // Create a new conversation
+    const id = uuidv4();
+    this.createSidConversation(id, 'New Conversation', profileId);
+    const conversation = this.getSidConversation(id);
+    return { conversation, messages: [] };
+  }
+
+  /**
+   * Clear all messages from a conversation (keep the conversation)
+   */
+  clearSidConversationMessages(conversationId: string): void {
+    this.runQuery('DELETE FROM sid_messages WHERE conversation_id = ?', [conversationId]);
+    this.runQuery(
+      'UPDATE sid_conversations SET updated_at = ?, title = ? WHERE id = ?',
+      [new Date().toISOString(), 'New Conversation', conversationId]
+    );
+  }
+
+  /**
+   * Delete all conversations and messages
+   */
+  clearAllSidHistory(profileId?: string): void {
+    if (profileId) {
+      // Get all conversation IDs for this profile
+      const conversations = this.getAll(
+        'SELECT id FROM sid_conversations WHERE profile_id = ?',
+        [profileId]
+      );
+      for (const conv of conversations) {
+        this.runQuery('DELETE FROM sid_messages WHERE conversation_id = ?', [conv.id]);
+      }
+      this.runQuery('DELETE FROM sid_conversations WHERE profile_id = ?', [profileId]);
+    } else {
+      this.runQuery('DELETE FROM sid_messages');
+      this.runQuery('DELETE FROM sid_conversations');
+    }
   }
 
   close(): void {

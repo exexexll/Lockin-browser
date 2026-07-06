@@ -21,9 +21,18 @@ interface SessionSettings {
 interface SessionModalProps {
   onClose: () => void;
   onStart: (goal: string, context: string, files: string[], settings: SessionSettings) => void;
+  accentColor?: string;
 }
 
-const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
+const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart, accentColor = '#6366f1' }) => {
+  // Helper to create color variants
+  const getColorWithOpacity = (opacity: number) => {
+    const hex = accentColor.replace('#', '');
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+  };
   const [goal, setGoal] = useState('');
   const [context, setContext] = useState('');
   const [files, setFiles] = useState<string[]>([]);
@@ -84,6 +93,34 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
     return path.split('/').pop() || path.split('\\').pop() || path;
   };
 
+  // Hide mini player when modal is open to prevent it from blocking the modal
+  useEffect(() => {
+    let wasVisibleRef = { current: false };
+    let mounted = true;
+    
+    const hideMiniPlayer = async () => {
+      try {
+        const isVisible = await window.lockin?.miniPlayerIsVisible?.();
+        if (mounted && isVisible) {
+          wasVisibleRef.current = true;
+          await window.lockin?.miniPlayerHide?.();
+        }
+      } catch (e) {
+        console.error('[SessionModal] Failed to hide mini player:', e);
+      }
+    };
+    
+    hideMiniPlayer();
+    
+    // Restore mini player when modal closes
+    return () => {
+      mounted = false;
+      if (wasVisibleRef.current) {
+        window.lockin?.miniPlayerShow?.().catch(() => {});
+      }
+    };
+  }, []);
+  
   // Keyboard shortcut to start session
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -108,8 +145,11 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-white/5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center">
-              <Target className="w-5 h-5 text-indigo-400" />
+            <div 
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{ backgroundColor: getColorWithOpacity(0.2) }}
+            >
+              <Target className="w-5 h-5" style={{ color: accentColor }} />
             </div>
             <div>
               <h2 className="text-lg font-display font-semibold text-white">
@@ -133,7 +173,7 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
           {/* Goal input */}
           <div>
             <label className="flex items-center gap-2 text-sm font-medium text-white/70 mb-2">
-              <Sparkles className="w-4 h-4 text-indigo-400" />
+              <Sparkles className="w-4 h-4" style={{ color: accentColor }} />
               What are you working on?
             </label>
             <input
@@ -144,7 +184,10 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
                 setError('');
               }}
               placeholder="e.g., Completing the quarterly report, Learning React hooks..."
-              className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:border-indigo-500/50 focus:bg-white/[0.07] transition-all"
+              className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:bg-white/[0.07] transition-all"
+              style={{ 
+                borderColor: goal ? getColorWithOpacity(0.5) : undefined,
+              }}
               autoFocus
             />
             {error && (
@@ -158,7 +201,7 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
           {/* Context input */}
           <div>
             <label className="flex items-center gap-2 text-sm font-medium text-white/70 mb-2">
-              <FileText className="w-4 h-4 text-indigo-400" />
+              <FileText className="w-4 h-4" style={{ color: accentColor }} />
               Additional context (optional)
             </label>
             <textarea
@@ -166,19 +209,27 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
               onChange={(e) => setContext(e.target.value)}
               placeholder="Add any details that might help the AI understand your task better..."
               rows={3}
-              className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:border-indigo-500/50 focus:bg-white/[0.07] transition-all resize-none"
+              className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:bg-white/[0.07] transition-all resize-none"
+              style={{ 
+                borderColor: context ? getColorWithOpacity(0.5) : undefined,
+              }}
             />
           </div>
 
           {/* File upload */}
           <div>
             <label className="flex items-center gap-2 text-sm font-medium text-white/70 mb-2">
-              <Upload className="w-4 h-4 text-indigo-400" />
+              <Upload className="w-4 h-4" style={{ color: accentColor }} />
               Reference files (optional)
             </label>
             <button
               onClick={handleFileUpload}
-              className="w-full p-4 rounded-xl border-2 border-dashed border-white/10 hover:border-indigo-500/30 hover:bg-white/[0.02] transition-all flex items-center justify-center gap-2 text-white/40 hover:text-white/60"
+              className="w-full p-4 rounded-xl border-2 border-dashed border-white/10 hover:bg-white/[0.02] transition-all flex items-center justify-center gap-2 text-white/40 hover:text-white/60"
+              style={{ 
+                ['--hover-border' as string]: getColorWithOpacity(0.3),
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.borderColor = getColorWithOpacity(0.3)}
+              onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
             >
               <Upload className="w-5 h-5" />
               <span className="text-sm">Click to upload documents or images</span>
@@ -193,7 +244,7 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
                     className="flex items-center justify-between p-2 px-3 rounded-lg bg-white/5"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <File className="w-4 h-4 text-indigo-400 flex-shrink-0" />
+                      <File className="w-4 h-4 flex-shrink-0" style={{ color: accentColor }} />
                       <span className="text-sm text-white/70 truncate">
                         {getFileName(file)}
                       </span>
@@ -218,7 +269,7 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
               className="flex items-center justify-between w-full text-left"
             >
               <div className="flex items-center gap-2 text-sm font-medium text-white/70">
-                <Settings className="w-4 h-4 text-indigo-400" />
+                <Settings className="w-4 h-4" style={{ color: accentColor }} />
                 Session Settings
               </div>
               {showSettings ? (
@@ -244,9 +295,10 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
                   <button
                     type="button"
                     onClick={() => updateSettings({ showWelcomePageDuringSession: !settings.showWelcomePageDuringSession })}
-                    className={`relative w-11 h-6 rounded-full transition-colors ${
-                      settings.showWelcomePageDuringSession ? 'bg-indigo-600' : 'bg-white/10'
-                    }`}
+                    className="relative w-11 h-6 rounded-full transition-colors"
+                    style={{ 
+                      backgroundColor: settings.showWelcomePageDuringSession ? accentColor : 'rgba(255,255,255,0.1)'
+                    }}
                   >
                     <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
                       settings.showWelcomePageDuringSession ? 'left-6' : 'left-1'
@@ -272,7 +324,13 @@ const SessionModal: React.FC<SessionModalProps> = ({ onClose, onStart }) => {
           </button>
             <button
             onClick={handleStart}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-medium shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center gap-2"
+              className="px-6 py-2.5 rounded-xl text-white font-medium shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center gap-2"
+              style={{ 
+                background: accentColor,
+                boxShadow: `0 10px 15px -3px ${getColorWithOpacity(0.25)}, 0 4px 6px -4px ${getColorWithOpacity(0.25)}`
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.boxShadow = `0 10px 15px -3px ${getColorWithOpacity(0.4)}, 0 4px 6px -4px ${getColorWithOpacity(0.4)}`}
+              onMouseLeave={(e) => e.currentTarget.style.boxShadow = `0 10px 15px -3px ${getColorWithOpacity(0.25)}, 0 4px 6px -4px ${getColorWithOpacity(0.25)}`}
           >
             <Target className="w-4 h-4" />
             Start Session

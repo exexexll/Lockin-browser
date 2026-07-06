@@ -404,9 +404,68 @@ export class FocusLockService {
    * Called when a session ends - force deactivate
    */
   async onSessionEnd(): Promise<void> {
-    if (this.state.isLocked) {
+    console.log('[FocusLock] Session ended, deactivating focus lock...');
+    
+    // Always try to deactivate, even if state says not locked
+    // This handles edge cases where state is inconsistent
       await this.deactivate(true);
-    }
+    
+    // Double-check: clear any persisted state
+    this.clearPersistedState();
+    
+    // Double-check: stop monitoring
+    this.stopFocusMonitoring();
+    
+    // Reset state explicitly
+    this.state = {
+      isLocked: false,
+      sessionId: null,
+      allowedApps: [],
+      hiddenWindows: [],
+      lockedAt: null,
+    };
+    
+    // Notify all windows
+    this.notifyStateChange();
+    
+    console.log('[FocusLock] Focus lock fully deactivated after session end');
+  }
+  
+  /**
+   * Force unlock - emergency function to reset everything
+   */
+  async forceUnlock(): Promise<boolean> {
+    console.log('[FocusLock] Force unlock requested');
+    
+    // Stop all monitoring
+    this.stopFocusMonitoring();
+    
+    // Remove window handlers
+    this.removeWindowCloseHandlers();
+    
+    // Restore hidden apps
+    await this.restoreHiddenApps();
+    
+    // Clear all state
+    this.state = {
+      isLocked: false,
+      sessionId: null,
+      allowedApps: [],
+      hiddenWindows: [],
+      lockedAt: null,
+    };
+    
+    // Clear persisted state
+    this.clearPersistedState();
+    
+    // Reset violation counter
+    this.violationCount = 0;
+    
+    // Notify renderer
+    this.notifyStateChange();
+    
+    console.log('[FocusLock] Force unlock complete');
+    return true;
   }
 
   /**

@@ -972,12 +972,14 @@ function setupIpcHandlers(): void {
   ipcMain.handle('get-zoom', async (event) => getTabManagerForEvent(event).getZoom());
 
   // Sidebar toggle with smooth animation
-  ipcMain.on('sidebar-toggle', (event, expanded: boolean) => {
+  ipcMain.handle('sidebar-toggle', (event, expanded: boolean) => {
     const tm = getTabManagerForEvent(event);
     const targetWidth = expanded ? 320 : 60;
     
-    // Animate the sidebar width change
-    tm.animateSidebarWidth(targetWidth, 250); // 250ms animation
+    // Set the sidebar width and update view bounds
+    tm.setSidebarWidth(targetWidth);
+    tm.updateAllViewBounds();
+    return true;
   });
 
   // Helper to broadcast session changes to all windows

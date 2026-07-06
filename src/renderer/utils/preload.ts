@@ -43,7 +43,6 @@ export const preloadSidebarItems = () => {
     () => import('../components/AlbumPanel'),
     () => import('../components/FocusLockModal'),
     () => import('../components/DeviceSyncPanel'),
-    () => import('../components/ResearchHistoryPanel'),
   ]);
 };
 
@@ -74,13 +73,12 @@ export const preloadAllComponents = () => {
     preloadAllNow([
       () => import('../components/DistractionAlert'),
       () => import('../components/SearchWarning'),
-      () => import('../components/AIResearchResults'),
       () => import('../components/OfflineGame'),
     ]);
   }, 1500);
 };
 
-// Legacy export for compatibility
+// Alias for backwards compatibility
 export const preloadCommonModals = preloadAllComponents;
 
 // Throttle function for event handlers

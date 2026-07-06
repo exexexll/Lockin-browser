@@ -22,10 +22,16 @@ export class AIService {
   
   // Domains the user has dismissed (clicked "Continue Anyway") - don't warn again
   private dismissedDomains: Set<string> = new Set();
-  private dismissedTimeout: number = 60 * 60 * 1000; // 1 hour
+  private dismissedTimeout: number = 30 * 60 * 1000; // 30 minutes for domains
+  private searchDismissedTimeout: number = 10 * 60 * 1000; // 10 minutes for search queries (shorter)
   private dismissedTimestamps: Map<string, number> = new Map();
 
   constructor() {}
+
+  // Expose OpenAI instance for other services (like file extraction)
+  getOpenAI(): OpenAI | null {
+    return this.openai;
+  }
 
   // Mark a domain or search query as dismissed (user clicked "Continue Anyway")
   dismissDomain(urlOrQuery: string): void {
@@ -51,7 +57,8 @@ export class AIService {
     const normalizedQuery = `search:${query.toLowerCase().trim()}`;
     if (this.dismissedDomains.has(normalizedQuery)) {
       const timestamp = this.dismissedTimestamps.get(normalizedQuery) || 0;
-      if (Date.now() - timestamp < this.dismissedTimeout) {
+      // Use shorter timeout for search queries
+      if (Date.now() - timestamp < this.searchDismissedTimeout) {
         return true;
       } else {
         this.dismissedDomains.delete(normalizedQuery);
@@ -59,6 +66,21 @@ export class AIService {
       }
     }
     return false;
+  }
+  
+  // Clear all dismissed queries when a new session starts
+  clearDismissedSearchQueries(): void {
+    const toDelete: string[] = [];
+    this.dismissedDomains.forEach(key => {
+      if (key.startsWith('search:')) {
+        toDelete.push(key);
+      }
+    });
+    toDelete.forEach(key => {
+      this.dismissedDomains.delete(key);
+      this.dismissedTimestamps.delete(key);
+    });
+    console.log(`[AI Service] Cleared ${toDelete.length} dismissed search queries`);
   }
 
   // Check if domain was dismissed
@@ -123,7 +145,8 @@ export class AIService {
     url: string,
     pageContent: string,
     sessionContext: string,
-    sessionGoal: string
+    sessionGoal: string,
+    sessionFiles?: any[]
   ): Promise<DistractionAnalysis> {
     const lowerUrl = url.toLowerCase();
 
@@ -174,8 +197,8 @@ export class AIService {
       return this.smartBasicCheck(url, sessionGoal);
     }
 
-    // Use AI with smart prompting
-    return this.analyzeWithAI(url, pageContent, sessionContext, sessionGoal);
+    // Use AI with smart prompting (pass session files for context)
+    return this.analyzeWithAI(url, pageContent, sessionContext, sessionGoal, sessionFiles);
   }
 
   // YouTube content analysis - check search queries and video relevance
@@ -216,6 +239,17 @@ export class AIService {
       const searchQuery = searchParams.get('search_query') || '';
       
       if (searchQuery) {
+        // Check if this YouTube search was already dismissed (user clicked "Continue anyway")
+        if (this.isSearchQueryDismissed(`yt:${searchQuery}`)) {
+          console.log(`[YouTube] Search "${searchQuery}" was dismissed - allowing`);
+          return {
+            isDistraction: false,
+            reason: 'YouTube search previously allowed by user',
+            suggestion: '',
+            confidence: 1.0,
+          };
+        }
+        
         const isRelevant = await this.checkYouTubeSearchRelevance(searchQuery, sessionGoal);
         if (!isRelevant.relevant) {
           return {
@@ -237,18 +271,47 @@ export class AIService {
     
     // For YouTube videos - analyze the video title/content
     if (lowerUrl.includes('youtube.com/watch')) {
-      // Extract video title from page content
-      const titleMatch = pageContent.match(/<title>(.*?)<\/title>/i) || 
-                         pageContent.match(/"title":"([^"]+)"/);
-      const videoTitle = titleMatch ? titleMatch[1] : '';
+      // pageContent is plain text: "title\nmeta\nh1\nbody..."
+      // The title is the FIRST LINE (document.title from tab-manager extraction)
+      const lines = pageContent.split('\n');
+      let videoTitle = lines[0]?.replace(/\s*-\s*YouTube$/i, '').trim() || '';
       
-      // Also try to extract from og:title or other metadata
-      const ogTitleMatch = pageContent.match(/property="og:title"\s+content="([^"]+)"/i);
-      const finalTitle = videoTitle || (ogTitleMatch ? ogTitleMatch[1] : '');
+      // Fallback: try to find title patterns in the content
+      if (!videoTitle) {
+        const titleMatch = pageContent.match(/<title>(.*?)<\/title>/i) || 
+                           pageContent.match(/"title":"([^"]+)"/);
+        videoTitle = titleMatch ? titleMatch[1] : '';
+      }
       
-      console.log('[YouTube Filter] Checking video:', finalTitle);
+      console.log('[YouTube Filter] Checking video:', videoTitle);
       
-      const isRelevant = await this.checkYouTubeVideoRelevance(finalTitle, sessionGoal, lowerUrl);
+      // If we still have no title, ALLOW the video (don't block without evidence)
+      if (!videoTitle || videoTitle.length < 3) {
+        console.log('[YouTube Filter] No title extracted - allowing video');
+        return {
+          isDistraction: false,
+          reason: 'YouTube video - title not yet loaded, allowing',
+          suggestion: '',
+          confidence: 0.5,
+        };
+      }
+      
+      // QUICK CHECK: If video title contains goal keywords, allow immediately
+      const goalWords = lowerGoal.split(/\s+/).filter(w => w.length >= 3);
+      const lowerTitle = videoTitle.toLowerCase();
+      for (const word of goalWords) {
+        if (lowerTitle.includes(word.toLowerCase())) {
+          console.log(`[YouTube Filter] Video title "${videoTitle}" contains goal keyword "${word}" - ALLOWING`);
+          return {
+            isDistraction: false,
+            reason: `Video title contains "${word}" - matches your goal`,
+            suggestion: '',
+            confidence: 0.95,
+          };
+        }
+      }
+      
+      const isRelevant = await this.checkYouTubeVideoRelevance(videoTitle, sessionGoal, lowerUrl);
       if (!isRelevant.relevant) {
         return {
           isDistraction: true,
@@ -283,8 +346,8 @@ export class AIService {
     const lowerQuery = searchQuery.toLowerCase();
     const lowerGoal = sessionGoal.toLowerCase();
     
-    // Extract keywords from goal
-    const goalWords = lowerGoal.split(/\s+/).filter(w => w.length > 3);
+    // Extract keywords from goal (include words >= 3 chars like "econ", "bio", etc.)
+    const goalWords = lowerGoal.split(/\s+/).filter(w => w.length >= 3);
     
     // Check for direct keyword matches
     for (const word of goalWords) {
@@ -366,9 +429,34 @@ Respond with JSON: { "relevant": true/false, "reason": "brief explanation" }`
     const lowerTitle = videoTitle.toLowerCase();
     const lowerGoal = sessionGoal.toLowerCase();
     
-    // Check for obvious entertainment indicators
+    // FIRST: Check if goal keywords appear in title (case-insensitive)
+    // This is the most reliable check - user searched for this topic
+    const goalWords = lowerGoal.split(/\s+/).filter(w => w.length >= 3);
+    for (const word of goalWords) {
+      if (lowerTitle.includes(word)) {
+        console.log(`[YouTube Video] Title contains goal keyword "${word}" - ALLOWING`);
+        return { relevant: true, suggestion: '' };
+      }
+    }
+    
+    // Check for educational indicators - if educational, be MORE lenient
+    const educationalPatterns = [
+      /tutorial|how to|learn|explained|education|course|lecture|lesson/i,
+      /documentary|analysis|review|study|research|crash course/i,
+      /beginner|introduction|intro to|basics of|fundamentals/i,
+    ];
+    
+    // If video is clearly educational, allow it even without exact keyword match
+    for (const pattern of educationalPatterns) {
+      if (pattern.test(lowerTitle)) {
+        console.log(`[YouTube Video] Educational video detected: "${videoTitle}" - ALLOWING`);
+        return { relevant: true, suggestion: '' };
+      }
+    }
+    
+    // Check for obvious entertainment indicators - only block these
     const entertainmentPatterns = [
-      /funny|meme|prank|fail|compilation|tiktok|vine|reaction|gameplay|gaming|let'?s\s*play/i,
+      /funny|meme|prank|fail|compilation|tiktok|vine|reaction|let'?s\s*play/i,
       /asmr|mukbang|vlog|day in my life|get ready with me|haul/i,
       /top 10 (funniest|craziest|worst)|try not to laugh/i,
     ];
@@ -379,24 +467,6 @@ Respond with JSON: { "relevant": true/false, "reason": "brief explanation" }`
           relevant: false,
           suggestion: `This appears to be entertainment content. Focus on: ${sessionGoal}`,
         };
-      }
-    }
-    
-    // Check for educational indicators
-    const educationalPatterns = [
-      /tutorial|how to|learn|explained|education|course|lecture|lesson/i,
-      /documentary|analysis|review|study|research/i,
-    ];
-    
-    // If educational and goal matches somewhat, allow
-    for (const pattern of educationalPatterns) {
-      if (pattern.test(lowerTitle)) {
-        const goalWords = lowerGoal.split(/\s+/).filter(w => w.length > 3);
-        for (const word of goalWords) {
-          if (lowerTitle.includes(word)) {
-            return { relevant: true, suggestion: '' };
-          }
-        }
       }
     }
     
@@ -442,30 +512,36 @@ Respond with JSON: { "relevant": true/false, "reason": "brief explanation" }`
       }
     }
     
-    // Fallback: check keyword overlap
-    const goalWords = lowerGoal.split(/\s+/).filter(w => w.length > 3);
-    for (const word of goalWords) {
-      if (lowerTitle.includes(word)) {
-        return { relevant: true, suggestion: '' };
-      }
-    }
-    
-    // Be permissive by default
+    // Fallback: Be permissive by default for non-entertainment content
+    // The goal keyword check already ran at the start, so if we're here
+    // the video doesn't match keywords but also isn't obvious entertainment
+    console.log(`[YouTube Video] No clear match for "${videoTitle}" - allowing by default`);
     return { relevant: true, suggestion: '' };
   }
 
   // Smart AI analysis with context-aware prompting
+  // Accepts optional sessionFiles for reference file context
   private async analyzeWithAI(
     url: string,
     pageContent: string,
     sessionContext: string,
-    sessionGoal: string
+    sessionGoal: string,
+    sessionFiles?: any[]
   ): Promise<DistractionAnalysis> {
     const cacheKey = `${url}:${sessionGoal}`;
     
     if (!this.openai) {
       return this.smartBasicCheck(url, sessionGoal);
     }
+
+    // Build reference files info for AI
+    const filesInfo = sessionFiles && sessionFiles.length > 0
+      ? `\nREFERENCE FILES: ${sessionFiles.map((f: any) => f.name || f).slice(0, 5).join(', ')}\n(Content related to these files is ALWAYS relevant)`
+      : '';
+    
+    const contextInfo = sessionContext
+      ? `\nADDITIONAL CONTEXT: ${sessionContext.slice(0, 200)}`
+      : '';
 
     try {
       const response = await this.openai.chat.completions.create({
@@ -475,10 +551,11 @@ Respond with JSON: { "relevant": true/false, "reason": "brief explanation" }`
             role: 'system',
             content: `You determine if a website is relevant to a user's goal. Be PERMISSIVE - only block OBVIOUS distractions.
 
-GOAL: "${sessionGoal}"
+GOAL: "${sessionGoal}"${contextInfo}${filesInfo}
 
-THINK: What topics relate to "${sessionGoal}"?
+THINK: What topics relate to "${sessionGoal}"${sessionContext ? ` with context: ${sessionContext.slice(0, 50)}` : ''}?
 - Extract ALL related concepts (e.g., "stock market" → stocks, trading, investing, dow jones, nasdaq, finance, economy, business news, market analysis, etc.)
+- Consider the additional context and reference files - these topics are ALWAYS relevant
 
 DECISION RULE - DEFAULT TO ALLOW:
 
@@ -854,23 +931,37 @@ Respond JSON only:
     };
   }
 
-  async generateSessionSummary(session: any, concentrationScore?: number): Promise<SessionSummary> {
+  async generateSessionSummary(session: any, concentrationScore?: number, preCalculatedScore?: number): Promise<SessionSummary> {
     const visits = session.visits || [];
-    const distractions = session.distractions || [];
+    // session.distractions can be a number (count) or an array - handle both
+    const distractionCount = typeof session.distractions === 'number' 
+      ? session.distractions 
+      : (Array.isArray(session.distractions) ? session.distractions.length : 0);
     const duration = this.calculateDuration(session.startedAt || session.started_at, session.endedAt || session.ended_at);
     
-    // Calculate accurate focus score with concentration data if available
+    // Use pre-calculated score if provided (from sessionManager.calculateFocusScore which correctly 
+    // distinguishes AI blocks from actual distractions), otherwise calculate a fallback
     const focusedVisits = visits.filter((v: any) => v.is_focused).length;
     const focusRatio = visits.length > 0 ? focusedVisits / visits.length : 1;
-    const distractionPenalty = Math.min(distractions.length * 3, 30);
     
-    // Incorporate concentration score if available (weighted 40%)
     let calculatedScore: number;
-    if (concentrationScore !== undefined && concentrationScore > 0) {
-      const baseScore = Math.round(Math.max(0, Math.min(100, focusRatio * 100 - distractionPenalty)));
-      calculatedScore = Math.round(baseScore * 0.6 + concentrationScore * 0.4);
+    if (preCalculatedScore !== undefined && preCalculatedScore >= 0) {
+      // Use the accurate pre-calculated score that accounts for AI blocks vs actual distractions
+      calculatedScore = preCalculatedScore;
+      
+      // Optionally incorporate concentration score if available (weighted 20% for pre-calculated)
+      if (concentrationScore !== undefined && concentrationScore > 0) {
+        calculatedScore = Math.round(preCalculatedScore * 0.8 + concentrationScore * 0.2);
+      }
     } else {
-      calculatedScore = Math.round(Math.max(0, Math.min(100, focusRatio * 100 - distractionPenalty)));
+      // Fallback: simple calculation based on focused ratio (no heavy distraction penalty)
+      // This is only used if preCalculatedScore is not provided
+      const baseFocusScore = Math.round(focusRatio * 100);
+      if (concentrationScore !== undefined && concentrationScore > 0) {
+        calculatedScore = Math.round(baseFocusScore * 0.6 + concentrationScore * 0.4);
+      } else {
+        calculatedScore = baseFocusScore;
+      }
     }
 
     // Calculate additional metrics for comprehensive analysis
@@ -935,7 +1026,7 @@ SESSION METRICS:
 - Focused time: ~${focusedMinutes} minutes (${Math.round((focusedMinutes / Math.max(totalMinutes, 1)) * 100)}%)
 - Longest focus streak: ${longestStreak} consecutive pages
 - Peak productivity window: ${peakHourStr || 'Not enough data'}
-- Distraction recovery count: ${distractions.length}
+- Distractions blocked: ${distractionCount}
 
 Return JSON with a warm, personalized tone:
 {
@@ -967,7 +1058,7 @@ Total pages visited: ${visits.length}
 Pages on-topic: ${focusedVisits} (${Math.round(focusRatio * 100)}%)
 Focused time: ~${focusedMinutes} minutes
 Longest focus streak: ${longestStreak} consecutive pages
-Distractions blocked: ${distractions.length}
+Distractions blocked: ${distractionCount}
 
 FOCUSED SITES (productive):
 ${focusedDomains.slice(0, 5).join('\n') || 'None recorded'}
@@ -975,7 +1066,7 @@ ${focusedDomains.slice(0, 5).join('\n') || 'None recorded'}
 ALL SITES VISITED:
 ${topDomains.slice(0, 8).join('\n') || 'None recorded'}
 
-${distractions.length > 0 ? `DISTRACTIONS BLOCKED:\n${distractions.slice(0, 5).map((d: any) => `- ${d.url} (${d.reason || 'Off-topic'})`).join('\n')}` : 'No distractions were blocked - excellent focus!'}
+${distractionCount > 0 ? `DISTRACTIONS BLOCKED: ${distractionCount} distraction${distractionCount > 1 ? 's' : ''} were automatically blocked` : 'No distractions were blocked - excellent focus!'}
 
 HOURLY BREAKDOWN:
 ${Object.entries(hourCounts).map(([hour, data]) => `${hour}:00 - ${data.focused}/${data.total} focused`).join('\n') || 'Not enough data'}`
@@ -1013,15 +1104,18 @@ ${Object.entries(hourCounts).map(([hour, data]) => `${hour}:00 - ${data.focused}
 
   private basicSessionSummary(session: any, preCalculatedScore?: number): SessionSummary {
     const visits = session.visits || [];
-    const distractions = session.distractions || [];
+    // session.distractions can be a number (count) or an array - handle both
+    const distractionCount = typeof session.distractions === 'number' 
+      ? session.distractions 
+      : (Array.isArray(session.distractions) ? session.distractions.length : 0);
     const focusedVisits = visits.filter((v: any) => v.is_focused).length;
     
     // Use pre-calculated score if available for consistency
     const focusScore = preCalculatedScore ?? (() => {
       if (visits.length === 0) return 100;
-      if (distractions.length === 0) return 95;
+      if (distractionCount === 0) return 95;
       const baseScore = Math.round((focusedVisits / visits.length) * 100);
-      return Math.max(baseScore - (distractions.length * 3), 20);
+      return Math.max(baseScore - (distractionCount * 3), 20);
     })();
 
     const duration = this.calculateDuration(session.startedAt || session.started_at, session.endedAt || session.ended_at);
@@ -1031,11 +1125,11 @@ ${Object.entries(hourCounts).map(([hour, data]) => `${hour}:00 - ${data.focused}
     if (focusScore >= 90) {
       summary = `Outstanding focus! You dedicated ${duration} to "${session.goal}" with ${focusPercent}% of your browsing on-task. ${visits.length} pages visited productively.`;
     } else if (focusScore >= 75) {
-      summary = `Great session on "${session.goal}"! ${duration} of focused work with ${focusedVisits} productive page visits. ${distractions.length > 0 ? `Only ${distractions.length} distraction${distractions.length > 1 ? 's' : ''} blocked.` : 'No distractions!'}`;
+      summary = `Great session on "${session.goal}"! ${duration} of focused work with ${focusedVisits} productive page visits. ${distractionCount > 0 ? `Only ${distractionCount} distraction${distractionCount > 1 ? 's' : ''} blocked.` : 'No distractions!'}`;
     } else if (focusScore >= 60) {
-      summary = `Solid effort on "${session.goal}". You worked for ${duration}, with ${focusPercent}% on-task browsing. ${distractions.length} distractions were blocked - try shorter focus blocks next time.`;
+      summary = `Solid effort on "${session.goal}". You worked for ${duration}, with ${focusPercent}% on-task browsing. ${distractionCount} distractions were blocked - try shorter focus blocks next time.`;
     } else {
-      summary = `Session completed for "${session.goal}" (${duration}). Focus was challenging with ${distractions.length} distractions. Consider a quieter environment or blocking known distracting sites.`;
+      summary = `Session completed for "${session.goal}" (${duration}). Focus was challenging with ${distractionCount} distractions. Consider a quieter environment or blocking known distracting sites.`;
     }
 
     const keyInsights: string[] = [];
@@ -1046,19 +1140,19 @@ ${Object.entries(hourCounts).map(([hour, data]) => `${hour}:00 - ${data.focused}
       }
       keyInsights.push(`${focusedVisits}/${visits.length} page visits were on-task (${focusPercent}%)`);
     }
-    if (distractions.length === 0) {
+    if (distractionCount === 0) {
       keyInsights.push('🎯 Perfect focus - zero distractions blocked!');
-    } else if (distractions.length <= 2) {
-      keyInsights.push(`Excellent self-control - only ${distractions.length} distraction${distractions.length > 1 ? 's' : ''} blocked`);
+    } else if (distractionCount <= 2) {
+      keyInsights.push(`Excellent self-control - only ${distractionCount} distraction${distractionCount > 1 ? 's' : ''} blocked`);
     } else {
-      keyInsights.push(`${distractions.length} distractions were automatically blocked`);
+      keyInsights.push(`${distractionCount} distractions were automatically blocked`);
     }
 
     const improvements: string[] = [];
-    if (distractions.length > 3) {
+    if (distractionCount > 3) {
       improvements.push('Try the Pomodoro technique: 25 min focus, 5 min break');
     }
-    if (distractions.length > 0) {
+    if (distractionCount > 0) {
       improvements.push('Consider identifying your distraction triggers before starting');
     }
     if (focusScore < 80) {
@@ -1162,37 +1256,27 @@ ${Object.entries(hourCounts).map(([hour, data]) => `${hour}:00 - ${data.focused}
    */
   async analyzeSearchQuery(
     searchQuery: string,
-    sessionGoal: string
-  ): Promise<{ isOffTopic: boolean; warning: string; allowResults: boolean }> {
+    sessionGoal: string,
+    sessionContext?: string,
+    sessionFiles?: any[]
+  ): Promise<{ isOffTopic: boolean; warning: string; allowResults: boolean; showWarning: boolean }> {
     const queryLower = searchQuery.toLowerCase().trim();
     
     // Check if this search query was previously dismissed
+    // Still mark as off-topic for filtering, but don't show warning again
     if (this.isSearchQueryDismissed(searchQuery)) {
-      console.log(`[Lockin AI] Query "${searchQuery}" was previously dismissed`);
-      return { isOffTopic: false, warning: '', allowResults: true };
+      console.log(`[Lockin AI] Query "${searchQuery}" was previously dismissed - still filtering but no warning`);
+      return { isOffTopic: true, warning: '', allowResults: true, showWarning: false };
     }
     
-    // Flag very short/random queries as potentially off-topic
-    if (queryLower.length <= 3) {
-      // Short queries like "hi", "yo", "pig" are likely off-topic unless they match the goal
-      const goalLower = sessionGoal.toLowerCase();
-      if (!goalLower.includes(queryLower)) {
-        console.log(`[Lockin AI] Short query "${searchQuery}" flagged as potentially off-topic`);
-        return {
-          isOffTopic: true,
-          warning: `Short/random search "${searchQuery}" - stay focused on: ${sessionGoal}`,
-          allowResults: true,
-        };
-      }
-    }
-
-    // Flag obvious gibberish
-    const gibberish = ['asdf', 'qwerty', 'aaa', 'bbb', 'xxx', 'zzz', 'jjj', 'test', 'testing'];
+    // Only flag obvious gibberish keyboard mashing
+    const gibberish = ['asdf', 'qwerty', 'asdfgh', 'zxcvbn', 'aaaaaa'];
     if (gibberish.includes(queryLower)) {
       return {
         isOffTopic: true,
-        warning: `Random search - focus on: ${sessionGoal}`,
+        warning: `Random typing detected`,
         allowResults: true,
+        showWarning: true,
       };
     }
 
@@ -1202,6 +1286,12 @@ ${Object.entries(hourCounts).map(([hour, data]) => `${hour}:00 - ${data.focused}
       return this.heuristicSearchAnalysis(searchQuery, sessionGoal);
     }
     
+    // Build context string for AI
+    const contextPart = sessionContext ? `\nAdditional context: ${sessionContext.slice(0, 150)}` : '';
+    const filesPart = sessionFiles && sessionFiles.length > 0 
+      ? `\nReference files: ${sessionFiles.map((f: any) => f.name || f).slice(0, 5).join(', ')}`
+      : '';
+    
     console.log(`[Lockin AI] Calling OpenAI to analyze "${searchQuery}" against goal "${sessionGoal}"`)
 
     try {
@@ -1210,53 +1300,33 @@ ${Object.entries(hourCounts).map(([hour, data]) => `${hour}:00 - ${data.focused}
         messages: [
           {
             role: 'system',
-            content: `You are a focus assistant. Analyze if a search query is RELEVANT to the user's work goal.
+            content: `You help students stay focused. User's goal: "${sessionGoal}"${contextPart}${filesPart}
 
-USER'S GOAL: "${sessionGoal}"
-SEARCH QUERY: "${searchQuery}"
+ALWAYS ALLOW (related=true):
+- Anything related to the goal OR additional context provided
+- Goal keywords (goal "econ" → "economics" = allow)
+- Topics mentioned in reference files
+- ANY educational platform: Brightspace, Canvas, Blackboard, Moodle, D2L, Schoology, Google Classroom
+- University/school portals, student resources, academic tools
+- Documentation, tutorials, how-to guides, learning content
+- Productivity: docs, email, calendar, notes, Notion, Slack, Teams
+- Reference: Wikipedia, news sites, dictionaries, Stack Overflow
+- Research: journals, articles, papers, libraries
+- Generic searches that COULD be productive
 
-ANALYSIS APPROACH:
-1. What is the user trying to accomplish with their goal?
-2. Could this search reasonably help with that goal?
-3. Is there a logical connection, even indirect?
+ONLY BLOCK (related=false):
+- Random gibberish: "hi", "asdf", "hello", "hey"
+- EXPLICIT entertainment: "watch netflix", "tiktok videos", "gaming stream"
+- Celebrity gossip, memes, viral videos
 
-✅ MARK AS RELATED if:
-- Search is about the same topic/field as the goal
-- Search is for tools/resources that help the goal (ChatGPT, calculators, references)
-- Search is for background knowledge related to the goal
-- Search could reasonably be part of research for the goal
+DEFAULT: When unsure, ALLOW (related=true). Students often search topics tangentially related to their work.
 
-❌ MARK AS UNRELATED if:
-- Search is clearly entertainment (movies, games, memes, funny videos)
-- Search is completely different topic with NO connection
-- Search is social media browsing (not research)
-- Search is shopping/food unrelated to goal
-- Search is procrastination (celebrity gossip, sports scores when not sports-related goal)
-
-EXAMPLES for goal "political science research":
-- "chatgpt" → RELATED (AI tool for research)
-- "democracy definition" → RELATED (political science topic)
-- "US elections" → RELATED (political topic)
-- "pig" → UNRELATED (no connection to political science)
-- "hi" → UNRELATED (random/social)
-- "funny cat videos" → UNRELATED (entertainment)
-- "wikipedia" → RELATED (research tool)
-
-EXAMPLES for goal "math homework":
-- "calculator" → RELATED
-- "quadratic formula" → RELATED  
-- "pig facts" → UNRELATED
-- "netflix" → UNRELATED
-
-Be fair but firm. If there's a reasonable connection, allow it. If it's clearly off-topic, flag it.
-
-Respond with JSON:
-{"related": true/false, "reason": "one sentence explanation"}`
+JSON: {"related": true/false, "reason": "brief"}`
           },
-          { role: 'user', content: `Is "${searchQuery}" related to the goal "${sessionGoal}"?` }
+          { role: 'user', content: `Return JSON: Is search "${searchQuery}" related to working on "${sessionGoal}"${sessionContext ? ' with context: ' + sessionContext.slice(0, 50) : ''}? Check for keyword overlap and logical connection.` }
         ],
         response_format: { type: 'json_object' },
-        temperature: 0.2,
+        temperature: 0.1,
         max_tokens: 100,
       });
 
@@ -1264,7 +1334,7 @@ Respond with JSON:
       
       // If AI says related, allow it
       if (result.related === true) {
-        return { isOffTopic: false, warning: '', allowResults: true };
+        return { isOffTopic: false, warning: '', allowResults: true, showWarning: false };
       }
       
       // Only flag if AI explicitly said unrelated
@@ -1272,6 +1342,7 @@ Respond with JSON:
         isOffTopic: result.related === false,
         warning: result.reason || `Consider focusing on: ${sessionGoal}`,
         allowResults: true, // Always allow results to load
+        showWarning: true,
       };
     } catch (error) {
       // On error, use heuristics
@@ -1280,77 +1351,201 @@ Respond with JSON:
     }
   }
 
-  // Heuristic analysis when AI is unavailable
+  // Heuristic analysis when AI is unavailable - BALANCED MODE
   private heuristicSearchAnalysis(
     searchQuery: string,
     sessionGoal: string
-  ): { isOffTopic: boolean; warning: string; allowResults: boolean } {
-    const queryLower = searchQuery.toLowerCase();
-    const goalLower = sessionGoal.toLowerCase();
+  ): { isOffTopic: boolean; warning: string; allowResults: boolean; showWarning: boolean } {
+    const queryLower = searchQuery.toLowerCase().trim();
+    const goalLower = sessionGoal.toLowerCase().trim();
     
-    // Extract goal keywords
-    const goalWords = goalLower.split(/\s+/).filter(w => w.length > 3);
-    
-    // Check if query contains any goal words
-    const hasGoalWord = goalWords.some(word => queryLower.includes(word));
-    if (hasGoalWord) {
-      return { isOffTopic: false, warning: '', allowResults: true };
-    }
-    
-    // Check for obvious distractions
-    const distractionPatterns = [
-      /\b(netflix|hulu|disney|streaming)\b/i,
-      /\b(tiktok|instagram|snapchat)\b/i,
-      /\b(fortnite|minecraft|gaming|game)\b/i,
-      /\b(funny|meme|lol|lmao)\b/i,
-      /\b(celebrity|kardashian|gossip)\b/i,
-      /\b(watch online|free movies)\b/i,
+    // ALWAYS allow work/education content patterns (check first!) - FALLBACK only when AI unavailable
+    const workEducationPatterns = [
+      // Generic academic/school patterns
+      /\b(student|course|class|assignment|homework|exam|quiz|grade|syllabus)\b/i,
+      // Documentation/learning
+      /\b(docs?|documentation|api|tutorial|guide|how\s*to|learn|reference)\b/i,
+      // Research/academic
+      /\b(research|paper|article|journal|study|thesis|scholar)\b/i,
+      // Work tools
+      /\b(project|task|meeting|calendar|schedule|email|workspace)\b/i,
+      // University patterns
+      /\b(university|college|\.edu)\b/i,
     ];
     
-    const isDistraction = distractionPatterns.some(p => p.test(queryLower));
-    if (isDistraction) {
+    const isWorkEducation = workEducationPatterns.some(p => p.test(queryLower));
+    if (isWorkEducation) {
+      return { isOffTopic: false, warning: '', allowResults: true, showWarning: false };
+    }
+    
+    // CHECK: Does the search have ANY relation to the goal?
+    // Extract goal keywords (words >= 3 chars)
+    const goalWords = goalLower.split(/\s+/).filter(w => w.length >= 3);
+    const queryWords = queryLower.split(/\s+/).filter(w => w.length >= 2);
+    
+    // Check for keyword overlap
+    const hasKeywordOverlap = goalWords.some(gw => 
+      queryWords.some(qw => gw.includes(qw) || qw.includes(gw))
+    );
+    
+    // If query contains goal keywords, allow it
+    if (hasKeywordOverlap) {
+      return { isOffTopic: false, warning: '', allowResults: true, showWarning: false };
+    }
+    
+    // Flag OBVIOUS entertainment searches
+    const obviousEntertainment = [
+      /\b(netflix|hulu|disney\+?|hbomax|watch.*online|stream.*free)\b/i,
+      /\b(tiktok|funny.*video|meme|9gag|lmao|lol.*compilation)\b/i,
+      /\b(twitch\.tv|gaming.*stream|let'?s play)\b/i,
+      /\b(celebrity.*gossip|kardashian|tmz)\b/i,
+    ];
+    
+    const isObviousDistraction = obviousEntertainment.some(p => p.test(queryLower));
+    if (isObviousDistraction) {
       return {
         isOffTopic: true,
-        warning: `"${searchQuery}" seems unrelated to: ${sessionGoal}`,
+        warning: `Entertainment search - consider focusing on: ${sessionGoal}`,
         allowResults: true,
+        showWarning: true,
       };
     }
     
-    // Check for productivity tools (always allowed)
-    const productivePatterns = [
-      /\b(chatgpt|claude|ai|gpt)\b/i,
-      /\b(calculator|converter|translator)\b/i,
-      /\b(how to|tutorial|guide|learn)\b/i,
-      /\b(definition|meaning|what is)\b/i,
-      /\b(wikipedia|research|study)\b/i,
-    ];
-    
-    const isProductive = productivePatterns.some(p => p.test(queryLower));
-    if (isProductive) {
-      return { isOffTopic: false, warning: '', allowResults: true };
+    // FLAG: Very short queries with no goal relation (like "hi", "hey", "lol")
+    // These are likely random/unrelated searches
+    if (queryLower.length <= 4 && !hasKeywordOverlap) {
+      return {
+        isOffTopic: true,
+        warning: `Search "${searchQuery}" doesn't seem related to your goal "${sessionGoal}"`,
+        allowResults: true,
+        showWarning: true,
+      };
     }
     
-    // For other queries, flag as potentially off-topic
-    return {
-      isOffTopic: true,
-      warning: `"${searchQuery}" may not be related to: ${sessionGoal}`,
-      allowResults: true,
-    };
+    // FLAG: Single word queries with no relation to goal
+    if (queryWords.length === 1 && !hasKeywordOverlap) {
+      // Check if it's a common word unrelated to any work context
+      const commonUnrelatedWords = ['hi', 'hello', 'hey', 'bye', 'lol', 'ok', 'yes', 'no', 'what', 'why', 'how', 'when', 'where', 'who'];
+      if (commonUnrelatedWords.includes(queryLower)) {
+        return {
+          isOffTopic: true,
+          warning: `Search "${searchQuery}" doesn't seem related to your goal "${sessionGoal}"`,
+          allowResults: true,
+          showWarning: true,
+        };
+      }
+    }
+    
+    // Everything else is allowed by default
+    return { isOffTopic: false, warning: '', allowResults: true, showWarning: false };
   }
 
   // Analyze multiple search results at once for filtering
   async analyzeSearchResults(
-    results: { url: string; title: string; snippet: string; type?: string }[],
+    results: { 
+      url: string; 
+      title: string; 
+      snippet: string; 
+      type?: string;
+      section?: string; // 'organic' | 'video' | 'short_video' | 'image' | 'news' | 'shopping' | 'ads'
+      // Rich metadata from enhanced scraping
+      domain?: string;
+      siteCategory?: string;
+      isEducational?: boolean;
+      isProductivity?: boolean;
+      isPureEntertainment?: boolean;
+      breadcrumb?: string;
+      pathHints?: string;
+    }[],
     sessionGoal: string,
-    _sessionContext: string
+    sessionContext: string
   ): Promise<{ url: string; isDistraction: boolean; reason: string }[]> {
+    // Smart section-aware pre-filtering (no AI needed for obvious cases)
+    const preFilteredResults = results.map(r => {
+      // Normalize section/type field (extraction uses 'type', we expect 'section')
+      const section = (r.section || r.type || '').toLowerCase();
+      const url = r.url.toLowerCase();
+      const title = (r.title || '').toLowerCase();
+      const snippet = (r.snippet || '').toLowerCase();
+      const goalLower = sessionGoal.toLowerCase();
+      
+      // ALWAYS BLOCK: Shopping results (user explicitly requested)
+      if (section === 'shopping' || section === 'products' || section === 'ads' || section === 'sponsored') {
+        // Exception: If goal explicitly mentions shopping/buying
+        if (!goalLower.includes('shop') && !goalLower.includes('buy') && !goalLower.includes('price') && !goalLower.includes('deal')) {
+          return { ...r, _preBlock: true, _reason: 'Shopping content blocked' };
+        }
+      }
+      
+      // ALWAYS ALLOW: News section - valuable for research
+      if (section === 'news' || section === 'top_stories') {
+        return { ...r, _preAllow: true };
+      }
+      
+      // ALWAYS ALLOW: Images section - usually reference material
+      if (section === 'image' || section === 'images') {
+        return { ...r, _preAllow: true };
+      }
+      
+      // SMART VIDEO HANDLING: Allow educational/informative, block pure entertainment
+      if (section === 'video' || section === 'videos' || section === 'short_video' || section === 'shorts') {
+        // Quick relevance check for videos
+        const videoRelevance = this.checkVideoRelevance(title, snippet, goalLower, sessionContext);
+        if (videoRelevance.isRelevant) {
+          return { ...r, _preAllow: true };
+        }
+        // Don't pre-block videos - let AI decide if unclear
+      }
+      
+      // Educational markers = allow
+      if (r.isEducational || r.isProductivity) {
+        return { ...r, _preAllow: true };
+      }
+      
+      // Pure entertainment markers = block
+      if (r.isPureEntertainment && !this.contentRelatedToGoal(title + ' ' + snippet, goalLower)) {
+        return { ...r, _preBlock: true, _reason: 'Entertainment content' };
+      }
+      
+      return r;
+    });
+    
+    // If no AI available, use smart heuristics
     if (!this.openai || results.length === 0) {
-      // Without AI, only block OBVIOUS entertainment domains
-      return results.map(r => ({
-        url: r.url,
-        isDistraction: this.isObviousDistraction(r.url),
-        reason: this.isObviousDistraction(r.url) ? 'Entertainment site' : '',
-      }));
+      return preFilteredResults.map(r => {
+        const extended = r as any;
+        if (extended._preBlock) {
+          return { url: r.url, isDistraction: true, reason: extended._reason || 'Blocked' };
+        }
+        if (extended._preAllow) {
+          return { url: r.url, isDistraction: false, reason: '' };
+        }
+        // Fallback: balanced heuristic check
+        const isDistraction = this.isBalancedDistraction(r.url, r.title || '', r.snippet || '', sessionGoal);
+        return {
+          url: r.url,
+          isDistraction,
+          reason: isDistraction ? 'Off-topic content' : '',
+        };
+      });
+    }
+
+    // Filter out pre-decided results for AI efficiency
+    const needsAiAnalysis = preFilteredResults.filter(r => {
+      const extended = r as any;
+      return !extended._preBlock && !extended._preAllow;
+    });
+    
+    // If all pre-filtered, return immediately
+    if (needsAiAnalysis.length === 0) {
+      return preFilteredResults.map(r => {
+        const extended = r as any;
+        return {
+          url: r.url,
+          isDistraction: extended._preBlock || false,
+          reason: extended._reason || '',
+        };
+      });
     }
 
     try {
@@ -1359,98 +1554,183 @@ Respond with JSON:
         messages: [
           {
             role: 'system',
-            content: `SEARCH RESULT FILTER - Intelligent, balanced filtering.
-
+            content: `You analyze search results to determine if they help or distract from the user's goal.
 User's goal: "${sessionGoal}"
+${sessionContext ? `Context: "${sessionContext.slice(0, 200)}"` : ''}
 
-Analyze each search result and determine if it's RELEVANT or a DISTRACTION.
+BALANCED FILTERING PHILOSOPHY:
+- Be PERMISSIVE by default - only block CLEAR distractions
+- The user is researching/learning, so related content is valuable
+- Videos, news, forum posts can all be educational
 
-✅ ALLOW (isDistraction: false):
-- Results directly about the goal topic
-- Educational/informational content related to goal
-- Tools that help with the goal (ChatGPT, calculators, references)
-- Wikipedia, .edu, .gov sites
-- News/articles about the goal topic
-- Q&A sites with relevant answers
-- YouTube videos if educational/tutorial related to goal
+ALLOW (isDistraction: false):
+✓ ANY content that could reasonably relate to the goal (be generous)
+✓ Educational/tutorial content on any platform
+✓ News, articles, discussions about related topics
+✓ Reference material, documentation, guides
+✓ Videos/shorts that explain, teach, or inform
+✓ Q&A, forums, Reddit threads (valuable for research)
+✓ Images for reference
 
-❌ BLOCK (isDistraction: true):
-- Pure entertainment streaming (Netflix, Hulu, Disney+)
-- Gaming content (Twitch, game reviews, gaming forums)
-- Social media feeds (not informational)
-- Meme/joke sites
-- Results completely unrelated to the goal
-- Celebrity gossip, tabloids
-- Shopping (unless goal involves shopping)
+BLOCK (isDistraction: true) - ONLY these:
+✗ Pure entertainment with ZERO connection to goal (Netflix shows, gaming streams, celebrity gossip)
+✗ Memes/jokes with no informational value
+✗ Dating/gambling content
+✗ Completely unrelated entertainment vlogs
 
-ANALYSIS APPROACH:
-1. Read the title and snippet
-2. Ask: "Would someone working on '${sessionGoal}' benefit from this?"
-3. If yes → isDistraction: false
-4. If clearly entertainment/unrelated → isDistraction: true
-5. If uncertain → lean toward allowing (isDistraction: false)
+CRITICAL: When in doubt, ALLOW. False negatives (allowing distractions) are better than false positives (blocking useful content).
 
-Return JSON:
-{
-  "results": [
-    { "index": 0, "isDistraction": boolean, "reason": "brief reason if blocked" },
-    ...
-  ]
-}`
+Return JSON: { "results": [{ "index": 0, "isDistraction": false }, { "index": 1, "isDistraction": true, "reason": "pure entertainment" }] }`
           },
           {
             role: 'user',
-            content: results.map((r, i) => 
-              `[${i}] ${r.type ? `(${r.type}) ` : ''}${r.title}\nURL: ${r.url}\n${r.snippet}`
-            ).join('\n\n')
+            content: `Analyze these ${needsAiAnalysis.length} results. Be permissive - only block CLEAR distractions:\n\n${needsAiAnalysis.map((r, i) => 
+              `[${i}] ${r.title}
+URL: ${r.url}
+${r.section ? `Section: ${r.section}` : ''}
+${r.domain ? `Domain: ${r.domain}` : ''}
+${r.siteCategory ? `Category: ${r.siteCategory}` : ''}
+${r.snippet ? `Snippet: ${r.snippet.substring(0, 150)}` : ''}`
+            ).join('\n\n')}`
           }
         ],
         response_format: { type: 'json_object' },
-        temperature: 0.2,
+        temperature: 0.1,
         max_tokens: 800,
       });
 
       const aiResults = JSON.parse(response.choices[0].message.content || '{}');
       const analyzed = aiResults.results || [];
-
-      return results.map((r, i) => {
+      
+      // Build index map for AI results
+      const aiResultMap = new Map<string, { isDistraction: boolean; reason: string }>();
+      needsAiAnalysis.forEach((r, i) => {
         const analysis = analyzed.find((a: any) => a.index === i);
-        return {
-          url: r.url,
+        aiResultMap.set(r.url, {
           isDistraction: analysis?.isDistraction || false,
           reason: analysis?.reason || '',
+        });
+      });
+
+      // Merge pre-filtered and AI results
+      return preFilteredResults.map(r => {
+        const extended = r as any;
+        if (extended._preBlock) {
+          return { url: r.url, isDistraction: true, reason: extended._reason || 'Blocked' };
+        }
+        if (extended._preAllow) {
+          return { url: r.url, isDistraction: false, reason: '' };
+        }
+        const aiResult = aiResultMap.get(r.url);
+        return {
+          url: r.url,
+          isDistraction: aiResult?.isDistraction || false,
+          reason: aiResult?.reason || '',
         };
       });
     } catch (error) {
       console.error('Search analysis error:', error);
-      return results.map(r => ({
-        url: r.url,
-        isDistraction: this.isObviousDistraction(r.url),
-        reason: this.isObviousDistraction(r.url) ? 'Entertainment site' : '',
-      }));
+      // Fallback to balanced heuristics
+      return preFilteredResults.map(r => {
+        const extended = r as any;
+        if (extended._preBlock) {
+          return { url: r.url, isDistraction: true, reason: extended._reason || 'Blocked' };
+        }
+        if (extended._preAllow) {
+          return { url: r.url, isDistraction: false, reason: '' };
+        }
+        const isDistraction = this.isBalancedDistraction(r.url, r.title || '', r.snippet || '', sessionGoal);
+        return {
+          url: r.url,
+          isDistraction,
+          reason: isDistraction ? 'Off-topic content' : '',
+        };
+      });
     }
   }
 
-  // Flag obvious entertainment sites - balanced approach
-  private isObviousDistraction(url: string): boolean {
+  // Check if video content is relevant to goal
+  private checkVideoRelevance(title: string, snippet: string, goal: string, context: string): { isRelevant: boolean } {
+    const content = (title + ' ' + snippet).toLowerCase();
+    const goalWords = goal.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+    const contextWords = (context || '').toLowerCase().split(/\s+/).filter(w => w.length > 3);
+    
+    // Check for educational indicators
+    const educationalTerms = ['tutorial', 'how to', 'learn', 'guide', 'explained', 'course', 'lesson', 'lecture', 'tips', 'intro', 'beginner', 'advanced', 'masterclass', 'crash course', 'deep dive', 'analysis', 'review', 'breakdown'];
+    if (educationalTerms.some(term => content.includes(term))) {
+      return { isRelevant: true };
+    }
+    
+    // Check for goal word overlap
+    const goalWordMatches = goalWords.filter(w => content.includes(w)).length;
+    if (goalWordMatches >= 1) {
+      return { isRelevant: true };
+    }
+    
+    // Check context word overlap
+    if (contextWords.length > 0) {
+      const contextMatches = contextWords.filter(w => content.includes(w)).length;
+      if (contextMatches >= 1) {
+        return { isRelevant: true };
+      }
+    }
+    
+    // No clear relevance found - but don't block, let AI decide
+    return { isRelevant: false };
+  }
+  
+  // Check if content text relates to goal
+  private contentRelatedToGoal(content: string, goal: string): boolean {
+    const contentLower = content.toLowerCase();
+    const goalWords = goal.split(/\s+/).filter(w => w.length > 2);
+    return goalWords.some(w => contentLower.includes(w.toLowerCase()));
+  }
+  
+  // Balanced distraction check - only block OBVIOUS distractions
+  private isBalancedDistraction(url: string, title: string, snippet: string, goal: string): boolean {
     const lowerUrl = url.toLowerCase();
-    // Block pure entertainment with no educational value
-    const pureEntertainment = [
-      // Streaming services
+    const lowerTitle = title.toLowerCase();
+    const goalLower = goal.toLowerCase();
+    
+    // First check if content relates to goal - if yes, always allow
+    if (this.contentRelatedToGoal(title + ' ' + snippet, goalLower)) {
+      return false;
+    }
+    
+    // ONLY block these truly pure entertainment sites with zero work value
+    const pureEntertainmentDomains = [
+      // Movie/TV streaming (no educational content)
       'netflix.com', 'hulu.com', 'disneyplus.com', 'hbomax.com', 'max.com',
       'peacocktv.com', 'paramountplus.com', 'crunchyroll.com',
-      // Live streaming entertainment
-      'twitch.tv',
-      // Short-form entertainment
-      'tiktok.com',
       // Meme sites
-      '9gag.com', 'ifunny.co', 'funnyjunk.com',
-      // Gaming stores/sites
-      'store.steampowered.com', 'epicgames.com/store',
+      '9gag.com', 'ifunny.co', 'funnyjunk.com', 'memedroid.com',
+      // Dating
+      'tinder.com', 'bumble.com', 'hinge.co',
+      // Gambling
+      'draftkings.com', 'fanduel.com', 'bet365.com',
     ];
-    return pureEntertainment.some(d => lowerUrl.includes(d));
+    
+    if (pureEntertainmentDomains.some(d => lowerUrl.includes(d))) {
+      return true;
+    }
+    
+    // Block gaming entertainment BUT NOT gaming news/reviews/esports if goal relates
+    if (lowerUrl.includes('store.steampowered.com') || lowerUrl.includes('epicgames.com/store')) {
+      if (!goalLower.includes('game') && !goalLower.includes('gaming')) {
+        return true;
+      }
+    }
+    
+    // Check title for pure entertainment signals (only if no goal relation)
+    const entertainmentSignals = ['unboxing haul', 'prank', 'challenge video', 'react to', 'day in my life', 'get ready with me', 'grwm', 'asmr eating', 'mukbang'];
+    if (entertainmentSignals.some(s => lowerTitle.includes(s))) {
+      return true;
+    }
+    
+    // Default: Allow - be permissive
+    return false;
   }
-  // NOTE: YouTube, Reddit, Quora are allowed as they can be educational
+  // NOTE: YouTube, Reddit, Quora, TikTok shorts, news are allowed - they can be educational
 
   // Generate content filter script for injection into search pages
   generateSearchFilterScript(distractingUrls: string[]): string {
@@ -1771,26 +2051,76 @@ If the context is too short or unclear, return an empty string.`
   }
   
   // Public chat method for general AI queries
+  // Includes graceful handling for network changes/failures
   async chat(
     messages: Array<{ role: 'user' | 'system' | 'assistant'; content: string }>,
-    temperature: number = 0.3
+    temperature: number = 0.3,
+    timeoutMs: number = 8000 // 8 second default timeout
   ): Promise<string> {
     if (!this.openai) {
       return '';
     }
 
-    try {
-      const response = await this.openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: messages as any,
-        temperature,
-        max_tokens: 500,
-      });
+    // Helper to create a timeout promise
+    const timeoutPromise = new Promise<string>((_, reject) => {
+      setTimeout(() => reject(new Error('AI_TIMEOUT')), timeoutMs);
+    });
 
-      return response.choices[0]?.message?.content?.trim() || '';
-    } catch (error) {
-      console.error('AI chat error:', error);
-      return '';
+    // Retry logic for transient network errors
+    const maxRetries = 2;
+    let lastError: any = null;
+
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        const apiPromise = this.openai.chat.completions.create({
+          model: 'gpt-4o-mini',
+          messages: messages as any,
+          temperature,
+          max_tokens: 500,
+        });
+
+        // Race between API call and timeout
+        const response = await Promise.race([apiPromise, timeoutPromise]) as any;
+        return response.choices?.[0]?.message?.content?.trim() || '';
+        
+      } catch (error: any) {
+        lastError = error;
+        
+        // Categorize errors for logging
+        const isTimeout = error?.message === 'AI_TIMEOUT';
+        const isNetworkError = error?.code === 'ENOTFOUND' || 
+                              error?.code === 'ECONNREFUSED' ||
+                              error?.code === 'ECONNRESET' ||
+                              error?.code === 'ETIMEDOUT' ||
+                              error?.message?.includes('network') ||
+                              error?.message?.includes('fetch') ||
+                              error?.message?.includes('socket');
+        const isRateLimit = error?.status === 429;
+        
+        // Log based on error type (silent for expected network issues)
+        if (isTimeout) {
+          console.log('[AI] Request timed out - allowing content');
+        } else if (isNetworkError) {
+          console.log('[AI] Network error - allowing content');
+        } else if (isRateLimit) {
+          console.log('[AI] Rate limited - allowing content');
+        } else {
+          console.error('[AI] Unexpected error:', error?.message || error);
+        }
+        
+        // Only retry for transient network errors (not timeouts or rate limits)
+        if (isNetworkError && attempt < maxRetries - 1) {
+          console.log(`[AI] Retrying (attempt ${attempt + 2}/${maxRetries})...`);
+          await new Promise(r => setTimeout(r, 500)); // Brief delay before retry
+          continue;
+        }
+        
+        // Don't retry for other errors
+        break;
+      }
     }
+
+    // All attempts failed - return empty string (allows content by default)
+    return '';
   }
 }

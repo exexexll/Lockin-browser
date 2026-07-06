@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#050508">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,28 +16,37 @@
   
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://lockinbrowser.com/">
+  <meta property="og:url" content="https://getlockinbrowser.com/">
   <meta property="og:title" content="Lockin Browser - The Browser You Need to Lock In">
   <meta property="og:description" content="Stop letting distractions steal your focus. Join the waitlist for 2 months free.">
-  <meta property="og:image" content="https://lockinbrowser.com/og-image.png">
+  <meta property="og:image" content="https://getlockinbrowser.com/og-image.png">
   
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image">
-  <meta property="twitter:url" content="https://lockinbrowser.com/">
+  <meta property="twitter:url" content="https://getlockinbrowser.com/">
   <meta property="twitter:title" content="Lockin Browser - The Browser You Need to Lock In">
   <meta property="twitter:description" content="Stop letting distractions steal your focus. Join the waitlist for 2 months free.">
-  <meta property="twitter:image" content="https://lockinbrowser.com/og-image.png">
+  <meta property="twitter:image" content="https://getlockinbrowser.com/og-image.png">
   
   <!-- Favicon -->
   <link rel="icon" type="image/png" sizes="32x32" href="iconnew.png">
   <link rel="apple-touch-icon" sizes="180x180" href="iconnew.png">
   
-  <!-- Preconnect & Preload -->
+  <!-- Preconnect & Preload Critical Assets -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="iconnew.png" as="image">
-  <link rel="preload" href="Showcase.png" as="image">
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="preload" href="iconnew.png" as="image" fetchpriority="high">
+  <link rel="preload" href="Showcase.png" as="image" fetchpriority="high">
+  <link rel="preload" href="Showcase_screen_compressed.jpg" as="image" fetchpriority="high">
+  <!-- Preload compressed notification screenshots -->
+  <link rel="preload" href="assets/IMG_4501_compressed.jpg" as="image">
+  <link rel="preload" href="assets/IMG_4503_compressed.jpg" as="image">
+  <!-- Preload video posters for instant display -->
+  <link rel="preload" href="assets/video1_poster.jpg" as="image">
+  <link rel="preload" href="assets/video2_poster.jpg" as="image">
+  <link rel="preload" href="assets/video3_poster.jpg" as="image">
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" as="style">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
   <style>
     * {
       margin: 0;
@@ -60,6 +69,8 @@
 
     html {
       scroll-behavior: smooth;
+      touch-action: pan-x pan-y;
+      -webkit-text-size-adjust: 100%;
     }
 
     body {
@@ -68,6 +79,24 @@
       color: var(--text-primary);
       overflow-x: hidden;
       line-height: 1.6;
+      touch-action: pan-y;
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+      min-height: 100vh;
+      width: 100%;
+      position: relative;
+    }
+    
+    /* Prevent zoom on interactive elements only */
+    button, a, input, .lock-in-btn {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    html, body {
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: auto; /* Allow pull-to-refresh */
+      -webkit-overflow-scrolling: touch;
     }
 
     /* Lock scroll until user clicks Lock In */
@@ -349,8 +378,24 @@
     }
 
     .chaos-video {
-      animation: chaosFloat 2.5s ease-in-out infinite, videoShake 0.15s ease-in-out infinite;
       border: 2px solid rgba(255, 50, 50, 0.4);
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #1a1a2e 100%);
+      background-size: 200% 200%;
+      animation: chaosFloat 2.5s ease-in-out infinite, shimmer 2s ease-in-out infinite;
+      will-change: transform;
+      transform: translateZ(0);
+    }
+    
+    .chaos-video video {
+      opacity: 1;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
     }
 
     @keyframes videoShake {
@@ -434,6 +479,9 @@
       overflow: hidden;
       z-index: 50;
       animation: notifFlyIn 5s ease-in-out infinite;
+      will-change: transform, opacity;
+      transform: translateZ(0);
+      backface-visibility: hidden;
       box-shadow: 
         0 15px 50px rgba(0, 0, 0, 0.7),
         0 0 0 1px rgba(255, 255, 255, 0.1);
@@ -666,6 +714,7 @@
 
     .calm-header {
       margin-bottom: 3rem;
+      margin-top: 6rem;
     }
 
     .calm-label {
@@ -1103,37 +1152,63 @@
         overflow: hidden;
       }
       
-      .chaos-item {
+      /* MOBILE: Chaotic overlapping layout */
+      .chaos-container {
+        position: relative !important;
+        height: 500px !important;
+        min-height: 500px !important;
+        overflow: hidden !important;
+      }
+      
+      .chaos-item.chaos-video {
         position: absolute !important;
         width: 55% !important;
-        height: 180px !important;
-        animation: mobileShake 2s ease-in-out infinite !important;
+        height: auto !important;
+        border-radius: 8px !important;
+        overflow: hidden !important;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.5) !important;
       }
       
-      /* Chaotic mobile positioning */
-      .chaos-item:nth-child(2) { left: -8% !important; top: 0% !important; transform: rotate(-5deg) !important; z-index: 2 !important; }
-      .chaos-item:nth-child(3) { left: 40% !important; top: -5% !important; transform: rotate(4deg) !important; z-index: 3 !important; }
-      .chaos-item:nth-child(4) { left: -5% !important; top: 25% !important; transform: rotate(3deg) !important; z-index: 5 !important; }
-      .chaos-item:nth-child(5) { left: 50% !important; top: 20% !important; transform: rotate(-4deg) !important; z-index: 4 !important; }
-      .chaos-item:nth-child(6) { left: 10% !important; top: 45% !important; transform: rotate(-3deg) !important; z-index: 7 !important; }
-      .chaos-item:nth-child(7) { left: 45% !important; top: 50% !important; transform: rotate(5deg) !important; z-index: 6 !important; }
-      .chaos-item:nth-child(8) { left: -3% !important; top: 70% !important; transform: rotate(2deg) !important; z-index: 8 !important; }
-      .chaos-item:nth-child(9) { left: 48% !important; top: 72% !important; transform: rotate(-2deg) !important; z-index: 9 !important; }
-      /* Hide extra items on mobile */
-      .chaos-item:nth-child(n+10) { display: none !important; }
+      .chaos-item.chaos-video video {
+        width: 100% !important;
+        height: auto !important;
+        display: block !important;
+      }
       
+      /* Chaotic video positions - overlapping */
+      .chaos-item.chaos-video:nth-child(2) { left: -5% !important; top: 0% !important; transform: rotate(-4deg) !important; z-index: 2 !important; }
+      .chaos-item.chaos-video:nth-child(3) { right: -5% !important; left: auto !important; top: 8% !important; transform: rotate(5deg) !important; z-index: 3 !important; }
+      .chaos-item.chaos-video:nth-child(4) { left: 10% !important; top: 35% !important; transform: rotate(-3deg) !important; z-index: 4 !important; }
+      .chaos-item.chaos-video:nth-child(5) { right: 5% !important; left: auto !important; top: 45% !important; transform: rotate(4deg) !important; z-index: 5 !important; }
+      
+      /* Hide videos 6+ */
+      .chaos-item.chaos-video:nth-child(n+6) { display: none !important; }
+      
+      /* Notification screenshots - chaotic overlay */
       .notif-screenshot {
         position: absolute !important;
-        width: 200px !important;
-        animation: mobileNotifSlide 4s ease-in-out infinite !important;
+        width: 150px !important;
+        z-index: 20 !important;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.6) !important;
+        border-radius: 12px !important;
       }
       
-      /* Notification positioning for mobile */
-      .notif-screenshot:nth-child(16) { top: 5% !important; right: -10% !important; left: auto !important; z-index: 20 !important; }
-      .notif-screenshot:nth-child(17) { top: 30% !important; left: -15% !important; right: auto !important; z-index: 21 !important; }
-      .notif-screenshot:nth-child(18) { top: 55% !important; right: -8% !important; left: auto !important; z-index: 22 !important; }
-      .notif-screenshot:nth-child(19) { top: 75% !important; left: -10% !important; right: auto !important; z-index: 23 !important; }
-      /* Hide extra notifications on mobile */
+      /* Scatter notifications across the chaos */
+      .notif-screenshot:nth-child(16) { top: 5% !important; right: 5% !important; left: auto !important; transform: rotate(3deg) !important; }
+      .notif-screenshot:nth-child(17) { top: 25% !important; left: 0% !important; right: auto !important; transform: rotate(-5deg) !important; }
+      .notif-screenshot:nth-child(18) { top: 55% !important; right: 0% !important; left: auto !important; transform: rotate(4deg) !important; }
+      .notif-screenshot:nth-child(19) { top: 75% !important; left: 5% !important; right: auto !important; transform: rotate(-3deg) !important; }
+      
+      /* Hide extra notifications */
+      .notif-screenshot:nth-child(n+20) { display: none !important; }
+      
+      /* Show only 4 notifications spread across mobile screen */
+      .notif-screenshot:nth-child(16) { top: 5% !important; right: 5% !important; left: auto !important; z-index: 20 !important; transform: rotate(3deg) !important; }
+      .notif-screenshot:nth-child(17) { top: 25% !important; left: 5% !important; right: auto !important; z-index: 21 !important; transform: rotate(-2deg) !important; }
+      .notif-screenshot:nth-child(18) { top: 50% !important; right: 10% !important; left: auto !important; z-index: 22 !important; transform: rotate(2deg) !important; }
+      .notif-screenshot:nth-child(19) { top: 75% !important; left: 10% !important; right: auto !important; z-index: 23 !important; transform: rotate(-3deg) !important; }
+      
+      /* Hide ALL other notifications on mobile */
       .notif-screenshot:nth-child(n+20) { display: none !important; }
       
       @keyframes mobileShake {
@@ -1408,9 +1483,8 @@
   <nav>
     <a href="#" class="logo">
       <div class="logo-icon">
-        <img src="iconnew.png" alt="Lockin">
+        <img src="iconnew.png" alt="Lockin" style="width: 36px; height: 36px;">
       </div>
-      Lockin
     </a>
     <button class="nav-cta" onclick="unlockAndScroll()">
       Join Waitlist
@@ -1438,109 +1512,109 @@
     <div class="chaos-container" id="chaos-container">
       <div class="chaos-overlay"></div>
       
-      <!-- VIDEOS - Looping, overlapping aggressively -->
+      <!-- VIDEOS - Load metadata first, play when visible -->
       <div class="chaos-item chaos-video" style="width: 320px; height: 420px; left: -3%; top: -5%; z-index: 5; transform: rotate(-4deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video1_poster.jpg">
+          <source src="assets/video1_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 300px; height: 400px; left: 18%; top: -8%; z-index: 7; transform: rotate(3deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video2_poster.jpg">
+          <source src="assets/video2_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 340px; height: 450px; left: 38%; top: -3%; z-index: 4; transform: rotate(-2deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video3_poster.jpg">
+          <source src="assets/video3_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 310px; height: 410px; left: 58%; top: -6%; z-index: 6; transform: rotate(4deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video1_poster.jpg">
+          <source src="assets/video1_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 290px; height: 380px; left: 78%; top: -2%; z-index: 8; transform: rotate(-3deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video2_poster.jpg">
+          <source src="assets/video2_compressed.mp4" type="video/mp4">
         </video>
       </div>
       
       <!-- More videos in middle layer -->
       <div class="chaos-item chaos-video" style="width: 280px; height: 370px; left: 5%; top: 35%; z-index: 12; transform: rotate(5deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video3_poster.jpg">
+          <source src="assets/video3_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 330px; height: 430px; left: 25%; top: 32%; z-index: 10; transform: rotate(-4deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video1_poster.jpg">
+          <source src="assets/video1_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 300px; height: 400px; left: 50%; top: 38%; z-index: 11; transform: rotate(2deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video2_poster.jpg">
+          <source src="assets/video2_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 320px; height: 420px; left: 72%; top: 35%; z-index: 9; transform: rotate(-5deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video3_poster.jpg">
+          <source src="assets/video3_compressed.mp4" type="video/mp4">
         </video>
       </div>
       
       <!-- Bottom layer videos -->
       <div class="chaos-item chaos-video" style="width: 340px; height: 440px; left: -2%; top: 62%; z-index: 15; transform: rotate(3deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video1_poster.jpg">
+          <source src="assets/video1_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 310px; height: 400px; left: 22%; top: 65%; z-index: 14; transform: rotate(-3deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-55_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video2_poster.jpg">
+          <source src="assets/video2_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 350px; height: 450px; left: 45%; top: 60%; z-index: 16; transform: rotate(4deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-05-33_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video3_poster.jpg">
+          <source src="assets/video3_compressed.mp4" type="video/mp4">
         </video>
       </div>
       <div class="chaos-item chaos-video" style="width: 300px; height: 390px; left: 70%; top: 68%; z-index: 13; transform: rotate(-2deg);">
-        <video autoplay loop muted playsinline>
-          <source src="assets/ScreenRecording_12-26-2025 17-04-19_1.MP4" type="video/mp4">
+        <video autoplay loop muted playsinline preload="auto" poster="assets/video1_poster.jpg">
+          <source src="assets/video1_compressed.mp4" type="video/mp4">
         </video>
       </div>
 
       <!-- NOTIFICATION SCREENSHOTS - Flying in from sides -->
       <div class="notif-screenshot" style="top: 5%; right: -2%; animation-delay: 0s; transform: rotate(3deg);">
-        <img src="assets/IMG_4501.PNG" alt="">
+        <img src="assets/IMG_4501_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 15%; left: -3%; animation-delay: 0.6s; transform: rotate(-4deg);">
-        <img src="assets/IMG_4503.PNG" alt="">
+        <img src="assets/IMG_4503_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 35%; right: -1%; animation-delay: 1.2s; transform: rotate(2deg);">
-        <img src="assets/IMG_4506.jpg" alt="">
+        <img src="assets/IMG_4506_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 50%; left: -2%; animation-delay: 1.8s; transform: rotate(-3deg);">
-        <img src="assets/IMG_4507.jpg" alt="">
+        <img src="assets/IMG_4507_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 68%; right: -2%; animation-delay: 2.4s; transform: rotate(4deg);">
-        <img src="assets/IMG_4508.jpg" alt="">
+        <img src="assets/IMG_4508_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 80%; left: -1%; animation-delay: 3s; transform: rotate(-2deg);">
-        <img src="assets/IMG_4509.jpg" alt="">
+        <img src="assets/IMG_4509_compressed.jpg" alt="" loading="eager">
       </div>
       
       <!-- Duplicate notifications for more chaos -->
       <div class="notif-screenshot" style="top: 25%; right: 8%; animation-delay: 0.3s; transform: rotate(-5deg); z-index: 25;">
-        <img src="assets/IMG_4501.PNG" alt="">
+        <img src="assets/IMG_4501_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 45%; left: 5%; animation-delay: 0.9s; transform: rotate(3deg); z-index: 26;">
-        <img src="assets/IMG_4503.PNG" alt="">
+        <img src="assets/IMG_4503_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 60%; right: 5%; animation-delay: 1.5s; transform: rotate(-2deg); z-index: 27;">
-        <img src="assets/IMG_4506.jpg" alt="">
+        <img src="assets/IMG_4506_compressed.jpg" alt="" loading="eager">
       </div>
       <div class="notif-screenshot" style="top: 75%; left: 8%; animation-delay: 2.1s; transform: rotate(4deg); z-index: 28;">
-        <img src="assets/IMG_4507.jpg" alt="">
+        <img src="assets/IMG_4507_compressed.jpg" alt="" loading="eager">
       </div>
     </div>
   </section>
@@ -1563,7 +1637,7 @@
   <section class="calm-section" id="calm">
     <!-- Background image -->
     <div class="calm-background" id="calm-bg">
-      <img src="Showcase screen.png" alt="">
+      <img src="Showcase_screen_compressed.jpg" alt="" loading="eager">
     </div>
 
     <div class="calm-content">
@@ -1574,7 +1648,7 @@
       <div class="browser-showcase">
         <div class="browser-mockup">
           <div class="browser-mockup-inner">
-            <img src="Showcase.png" alt="Lockin Browser in focus mode">
+            <img src="Showcase.png" alt="Lockin Browser in focus mode" loading="eager" decoding="async">
           </div>
         </div>
       </div>
@@ -1638,7 +1712,7 @@
           "Deep work, made simple"
         ],
         // Railway backend API endpoint - UPDATE THIS after deploying!
-        apiEndpoint: 'https://your-railway-app.up.railway.app/subscribe',
+        apiEndpoint: 'https://lockinweb-production.up.railway.app/subscribe',
         // Fallback: use Formspree if Railway is not set up
         formspreeId: null,
       };
@@ -1671,7 +1745,7 @@
         setupWaitlistForm();
         setupChaosAnimation();
         setupFadeAnimations();
-        setupLazyLoading();
+        setupVideoPlayback();
         setupMobileOptimizations();
       }
 
@@ -1908,29 +1982,100 @@
         });
       }
 
-      // Lazy loading for videos and images
-      function setupLazyLoading() {
-        const mediaObserver = new IntersectionObserver((entries) => {
+      // AGGRESSIVE preload - load EVERYTHING immediately
+      const preloadedAssets = new Map();
+      
+      function preloadAllMedia() {
+        // All images - using compressed versions
+        const allImages = [
+          'iconnew.png',
+          'Showcase.png',
+          'Showcase_screen_compressed.jpg',
+          'assets/IMG_4501_compressed.jpg',
+          'assets/IMG_4503_compressed.jpg',
+          'assets/IMG_4506_compressed.jpg',
+          'assets/IMG_4507_compressed.jpg',
+          'assets/IMG_4508_compressed.jpg',
+          'assets/IMG_4509_compressed.jpg',
+          'assets/video1_poster.jpg',
+          'assets/video2_poster.jpg',
+          'assets/video3_poster.jpg'
+        ];
+        
+        // All videos
+        const allVideos = [
+          'assets/ScreenRecording_12-26-2025 17-04-19_1.MP4',
+          'assets/ScreenRecording_12-26-2025 17-04-55_1.MP4',
+          'assets/ScreenRecording_12-26-2025 17-05-33_1.MP4'
+        ];
+        
+        // Preload images with high priority
+        allImages.forEach(src => {
+          const img = new Image();
+          img.fetchPriority = 'high';
+          img.src = src;
+          preloadedAssets.set(src, img);
+        });
+        
+        // Preload videos
+        allVideos.forEach(src => {
+          const video = document.createElement('video');
+          video.preload = 'auto';
+          video.muted = true;
+          video.src = src;
+          video.load();
+          preloadedAssets.set(src, video);
+        });
+        
+        // Preload all DOM images
+        document.querySelectorAll('img').forEach(img => {
+          if (img.src && !preloadedAssets.has(img.src)) {
+            const preload = new Image();
+            preload.fetchPriority = 'high';
+            preload.src = img.src;
+            preloadedAssets.set(img.src, preload);
+          }
+        });
+      }
+      
+      // Run preload IMMEDIATELY (before DOM ready)
+      preloadAllMedia();
+      
+      // Video playback - force autoplay on mobile
+      function setupVideoPlayback() {
+        const videos = document.querySelectorAll('video');
+        
+        // Force play all videos immediately
+        function playAllVideos() {
+          videos.forEach(video => {
+            video.muted = true; // Required for autoplay
+            video.play().catch(() => {
+              // If play fails, try again on user interaction
+              document.addEventListener('touchstart', () => {
+                video.play().catch(() => {});
+              }, { once: true });
+            });
+          });
+        }
+        
+        // Play immediately
+        playAllVideos();
+        
+        // Also play on scroll/touch
+        document.addEventListener('scroll', playAllVideos, { once: true });
+        document.addEventListener('touchstart', playAllVideos, { once: true });
+        
+        // IntersectionObserver for play/pause when visible
+        const videoObserver = new IntersectionObserver((entries) => {
           entries.forEach(entry => {
+            const video = entry.target;
             if (entry.isIntersecting) {
-              const media = entry.target;
-              
-              if (media.tagName === 'VIDEO') {
-                media.play().catch(() => {});
-              }
-              
-              if (media.dataset.src) {
-                media.src = media.dataset.src;
-              }
-              
-              mediaObserver.unobserve(media);
+              video.play().catch(() => {});
             }
           });
-        }, { rootMargin: '200px' });
+        }, { rootMargin: '100px', threshold: 0.1 });
 
-        document.querySelectorAll('video, img[data-src]').forEach(media => {
-          mediaObserver.observe(media);
-        });
+        videos.forEach(video => videoObserver.observe(video));
       }
 
       // Mobile optimizations
@@ -1949,19 +2094,11 @@
           }, 100);
         });
 
-        // Prevent zoom on input focus (iOS)
-        document.querySelectorAll('input').forEach(input => {
-          input.addEventListener('focus', () => {
-            if (window.innerWidth < 768) {
-              document.querySelector('meta[name="viewport"]').setAttribute('content', 
-                'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
-            }
-          });
-          input.addEventListener('blur', () => {
-            document.querySelector('meta[name="viewport"]').setAttribute('content', 
-              'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');
-          });
-        });
+        // Keep zoom locked always on mobile
+        if (window.innerWidth < 768) {
+          document.querySelector('meta[name="viewport"]').setAttribute('content', 
+            'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+        }
       }
 
       // Start when DOM is ready

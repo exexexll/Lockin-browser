@@ -5,12 +5,19 @@ import { app, Notification } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 
+// Reference file with optional summary (from AI extraction)
+export interface SessionFile {
+  name: string;
+  path: string;
+  summary?: string; // AI-generated summary of the file content
+}
+
 export interface Session {
   id: string;
   profileId: string | null;
   goal: string;
   context: string;
-  files: string[];
+  files: SessionFile[]; // Now includes file summaries
   startedAt: Date;
   endedAt: Date | null;
   summary: string | null;
@@ -114,10 +121,17 @@ export class SessionManager extends EventEmitter {
   private recoverFromCrash(): void {
     try {
       if (fs.existsSync(this.statePath)) {
-        const stateJson = fs.readFileSync(this.statePath, 'utf-8');
+        const stateJson = fs.readFileSync(this.statePath, 'utf-8').trim();
+        
+        // Skip empty or invalid JSON
+        if (!stateJson || stateJson.length < 2) {
+          this.clearPersistedState();
+          return;
+        }
+        
         const state: PersistedSessionState = JSON.parse(stateJson);
         
-        if (state.sessionId) {
+        if (state && state.sessionId) {
           const session = this.db.getSession(state.sessionId);
           if (session && !session.ended_at) {
             console.log('[SessionManager] Recovering session from crash:', state.sessionId);
@@ -133,10 +147,13 @@ export class SessionManager extends EventEmitter {
             // Session was ended or doesn't exist, clear state
             this.clearPersistedState();
           }
+        } else {
+          this.clearPersistedState();
         }
       }
     } catch (e) {
-      console.error('[SessionManager] Failed to recover from crash:', e);
+      // Silently clear corrupted state - this is normal after hard restart
+      console.log('[SessionManager] Clearing corrupted state file');
       this.clearPersistedState();
     }
   }
@@ -328,7 +345,7 @@ export class SessionManager extends EventEmitter {
     this.lastActivityAt = new Date();
   }
 
-  createSession(goal: string, context: string, files: string[] = [], targetDuration?: number): Session {
+  createSession(goal: string, context: string, files: SessionFile[] | string[] = [], targetDuration?: number): Session {
     const id = uuidv4();
     const profileId = null; // Will be set based on current profile
     
@@ -342,7 +359,12 @@ export class SessionManager extends EventEmitter {
       });
     }
     
-    this.db.createSession(id, profileId, goal, context, files);
+    // Normalize files to SessionFile format
+    const normalizedFiles: SessionFile[] = files.map(f => 
+      typeof f === 'string' ? { name: f, path: f } : f
+    );
+    
+    this.db.createSession(id, profileId, goal, context, normalizedFiles);
     this.currentSessionId = id;
     
     // Reset enhanced state
@@ -361,7 +383,7 @@ export class SessionManager extends EventEmitter {
       profileId,
       goal,
       context,
-      files,
+      files: normalizedFiles,
       startedAt: new Date(),
       endedAt: null,
       summary: null,
@@ -383,6 +405,36 @@ export class SessionManager extends EventEmitter {
     
     console.log('[SessionManager] New session created:', id, 'Goal:', goal);
     return session;
+  }
+
+  /**
+   * Update session context and files after background processing completes
+   * This is called when file summaries are ready (async/non-blocking)
+   */
+  updateSessionContext(
+    sessionId: string, 
+    enhancedContext: string, 
+    processedFiles: SessionFile[]
+  ): boolean {
+    if (!sessionId || sessionId !== this.currentSessionId) {
+      console.log('[SessionManager] Cannot update context - session mismatch or ended');
+      return false;
+    }
+    
+    try {
+      // Update in database
+      this.db.updateSessionContext(sessionId, enhancedContext, processedFiles);
+      
+      console.log('[SessionManager] Session context updated with', processedFiles.length, 'file summaries');
+      
+      // Emit event so tab managers can update their cached session
+      this.emit('session-context-updated', { sessionId, context: enhancedContext, files: processedFiles });
+      
+      return true;
+    } catch (error) {
+      console.error('[SessionManager] Failed to update session context:', error);
+      return false;
+    }
   }
 
   getCurrentSession(): Session | null {
@@ -520,7 +572,10 @@ export class SessionManager extends EventEmitter {
       distractions: distractions.length,
     });
 
-    this.db.endSession(id, summary.summary, summary.focusScore, summary.keyInsights, summary.improvements);
+    // Ensure focusScore is a valid number (default to 0 if NaN or undefined)
+    const validFocusScore = Number.isFinite(summary.focusScore) ? summary.focusScore : 0;
+    
+    this.db.endSession(id, summary.summary, validFocusScore, summary.keyInsights, summary.improvements);
 
     if (this.currentSessionId === id) {
       this.currentSessionId = null;
@@ -541,7 +596,7 @@ export class SessionManager extends EventEmitter {
     // Emit session ended event for sync
     this.emit('session-ended', id);
     
-    console.log('[SessionManager] Session ended:', id, 'Score:', summary.focusScore);
+    console.log('[SessionManager] Session ended:', id, 'Score:', validFocusScore);
     return endedSession;
   }
 
@@ -633,10 +688,37 @@ export class SessionManager extends EventEmitter {
     const endTime = session.endedAt?.getTime() || Date.now();
     const totalTime = Math.round((endTime - startTime) / 60000);
 
+    // Calculate focus percentage based on pages visited
     const focusedVisits = visits.filter(v => v.is_focused).length;
-    const focusPercentage = visits.length > 0 
-      ? Math.round((focusedVisits / visits.length) * 100) 
-      : 100;
+    const unfocusedVisits = visits.filter(v => !v.is_focused).length;
+    
+    // Base focus percentage from page visits
+    const baseFocusRatio = visits.length > 0 
+      ? focusedVisits / visits.length 
+      : 1;
+    
+    // Count ACTUAL distractions (not AI blocks)
+    // AI blocks (filtered content) = SUCCESS, not distraction
+    let actualDistractionCount = 0;
+    for (const d of distractions) {
+      const reason = (d.reason || '').toLowerCase();
+      // Only count as distraction if NOT an AI filter block
+      if (!reason.includes('filtered:') && !reason.includes('blocked (') && !reason.includes('results blocked')) {
+        actualDistractionCount++;
+      }
+    }
+    
+    // Only penalize for actual distractions (user bypassing or navigating off-topic)
+    // AI blocks are a SUCCESS - user stayed focused thanks to the filter
+    const actualDistractionPenalty = Math.min(0.25, actualDistractionCount * 0.05);
+    
+    // Also penalize for unfocused page visits (each unfocused visit = 4% penalty, max 35%)
+    const unfocusedPenalty = Math.min(0.35, unfocusedVisits * 0.04);
+    
+    // Final focus percentage
+    const focusPercentage = Math.max(0, Math.round(
+      baseFocusRatio * 100 * (1 - actualDistractionPenalty - unfocusedPenalty)
+    ));
 
     // Calculate top domains
     const domainStats: Record<string, { count: number; focused: number }> = {};
@@ -732,9 +814,37 @@ export class SessionManager extends EventEmitter {
       : 100;
 
     // 2. Distraction Rate (30% weight)
-    // Fewer distractions = higher score
-    const distractionPenalty = Math.min(distractions.length * 5, 50); // Max 50% penalty
+    // Distinguish between AI blocks (good - system helped user) vs actual distractions (bad - user went off-topic)
+    // AI blocks: "Off-topic ... filtered:", "blocked", etc. - These are SUCCESSES, minimal penalty
+    // Actual distractions: User navigating to off-topic content or bypassing warnings
+    let aiBlockCount = 0;
+    let actualDistractionCount = 0;
+    let bypassedWarningCount = 0;
+    
+    for (const d of distractions) {
+      const reason = (d.reason || '').toLowerCase();
+      if (reason.includes('filtered:') || reason.includes('blocked (') || reason.includes('results blocked')) {
+        // AI successfully filtered content - this is a SUCCESS, not a distraction
+        aiBlockCount++;
+      } else if (reason.includes('user chose to view') || reason.includes('view anyway')) {
+        // User bypassed a warning - slight penalty
+        bypassedWarningCount++;
+      } else {
+        // Actual distraction - user navigated to off-topic content
+        actualDistractionCount++;
+      }
+    }
+    
+    // Calculate penalty:
+    // - AI blocks: NO penalty (these helped the user stay focused!)
+    // - Bypassed warnings: 3% each, max 15%
+    // - Actual distractions: 8% each, max 40%
+    const bypassPenalty = Math.min(bypassedWarningCount * 3, 15);
+    const actualDistractionPenalty = Math.min(actualDistractionCount * 8, 40);
+    const distractionPenalty = bypassPenalty + actualDistractionPenalty;
     const distractionRate = 100 - distractionPenalty;
+    
+    console.log(`[SessionManager] Focus score - AI blocks: ${aiBlockCount} (no penalty), Bypassed: ${bypassedWarningCount} (${bypassPenalty}%), Actual: ${actualDistractionCount} (${actualDistractionPenalty}%)`);
 
     // 3. Recovery Speed (15% weight)
     // How quickly did user return to task after distraction?
@@ -766,12 +876,17 @@ export class SessionManager extends EventEmitter {
     const switchRate = visits.length > 1 ? switches / (visits.length - 1) : 0;
     const consistency = Math.round((1 - switchRate) * 100);
 
-    // Calculate weighted score
+    // Calculate weighted score (ensure all values are finite to prevent NaN)
+    const safeTimeOnTask = Number.isFinite(timeOnTask) ? timeOnTask : 100;
+    const safeDistractionRate = Number.isFinite(distractionRate) ? distractionRate : 100;
+    const safeRecoverySpeed = Number.isFinite(recoverySpeed) ? recoverySpeed : 100;
+    const safeConsistency = Number.isFinite(consistency) ? consistency : 100;
+    
     const score = Math.round(
-      timeOnTask * 0.4 +
-      distractionRate * 0.3 +
-      recoverySpeed * 0.15 +
-      consistency * 0.15
+      safeTimeOnTask * 0.4 +
+      safeDistractionRate * 0.3 +
+      safeRecoverySpeed * 0.15 +
+      safeConsistency * 0.15
     );
 
     // Determine grade
@@ -847,30 +962,31 @@ export class SessionManager extends EventEmitter {
       currentStreak = streak;
     }
 
-    // Add elapsed time since session started for current page
-    // This ensures the timer updates even when staying on the same page
+    // Get actual elapsed time since session started
+    let totalSessionSeconds = 0;
     if (session && !session.ended_at) {
       const sessionStart = new Date(session.started_at).getTime();
-      const now = Date.now();
-      const totalSessionSeconds = Math.floor((now - sessionStart) / 1000);
+      totalSessionSeconds = Math.floor((Date.now() - sessionStart) / 1000);
+    }
       
-      // If recorded time is less than actual elapsed time, add the difference
-      // This accounts for the current page that hasn't been recorded yet
+    // Calculate how much of elapsed time was focused vs distracted
+    // Total recorded time from visits
       const recordedTime = focusedTime + distractedTime;
+    
+    // If there's unaccounted time, attribute it based on last visit state
       if (totalSessionSeconds > recordedTime) {
-        // Assume current page is focused (most common case)
-        // The AI will catch distractions when they navigate
-        const currentPageTime = totalSessionSeconds - recordedTime;
-        
-        // Check if the last visit was focused to determine if we should add to focused time
+      const unaccountedTime = totalSessionSeconds - recordedTime;
         const lastVisitFocused = visits.length === 0 || visits[visits.length - 1]?.is_focused !== false;
         if (lastVisitFocused) {
-          focusedTime += currentPageTime;
+        focusedTime += unaccountedTime;
         } else {
-          distractedTime += currentPageTime;
-        }
+        distractedTime += unaccountedTime;
       }
     }
+    
+    // Cap both at actual elapsed time to prevent overflow
+    focusedTime = Math.min(focusedTime, totalSessionSeconds);
+    distractedTime = Math.min(distractedTime, totalSessionSeconds - focusedTime);
 
     return {
       focusedMinutes: Math.round(focusedTime / 60),

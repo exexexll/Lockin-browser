@@ -12,7 +12,7 @@ import { app } from 'electron';
 export interface SidInteraction {
   id: string;
   timestamp: number;
-  type: 'roast' | 'conversation' | 'dismiss' | 'user_message' | 'sid_response';
+  type: 'notification' | 'conversation' | 'dismiss' | 'user_message' | 'sid_response';
   content: string;
   userResponse?: string;
   context: {
@@ -40,8 +40,7 @@ export interface SidUserProfile {
   nicknames: string[]; // Names user has called Sid or vice versa
   insideJokes: string[]; // Things to reference
   userPreferences: {
-    preferredSassLevel: 'mild' | 'medium' | 'savage';
-    respondedWellTo: string[]; // Types of roasts that got engagement
+    respondedWellTo: string[]; // Types of messages that got engagement
     dislikedTopics: string[];
   };
 }
@@ -60,8 +59,8 @@ export interface SidBrowsingContext {
 }
 
 export interface SidEmotionalState {
-  currentMood: 'supportive' | 'sassy' | 'concerned' | 'playful' | 'annoyed' | 'proud';
-  frustrationLevel: number; // 0-100, increases with repeated dismissals
+  currentMood: 'supportive' | 'focused' | 'concerned' | 'playful' | 'encouraging' | 'proud';
+  frustrationLevel: number; // 0-100
   affectionLevel: number; // 0-100, increases with conversations
   lastMoodChange: number;
   moodReason: string;
@@ -124,7 +123,6 @@ export class SidMemory {
         nicknames: [],
         insideJokes: [],
         userPreferences: {
-          preferredSassLevel: 'medium',
           respondedWellTo: [],
           dislikedTopics: [],
         },

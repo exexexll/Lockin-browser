@@ -15,6 +15,7 @@ import {
   ArrowRight,
   Sparkles,
 } from 'lucide-react';
+import { useTheme } from '../hooks/useTheme';
 
 interface ChromeProfile {
   name: string;
@@ -26,6 +27,7 @@ interface ImportModalProps {
 }
 
 const ImportModal: React.FC<ImportModalProps> = ({ onClose }) => {
+  const { accentColor } = useTheme();
   const [chromeProfiles, setChromeProfiles] = useState<ChromeProfile[]>([]);
   const [step, setStep] = useState<'choose' | 'importing' | 'result'>('choose');
   const [importType, setImportType] = useState<'quick' | 'passwords' | null>(null);
@@ -315,7 +317,8 @@ const ImportModal: React.FC<ImportModalProps> = ({ onClose }) => {
               )}
               <button
                 onClick={onClose}
-                className="px-6 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-medium transition-colors"
+                className="px-6 py-2.5 rounded-xl text-white font-medium transition-colors hover:opacity-90"
+                style={{ backgroundColor: accentColor }}
               >
                 Done
               </button>

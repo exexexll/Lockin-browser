@@ -93,27 +93,7 @@ const BUILTIN_EXTENSIONS: Omit<Extension, 'id' | 'createdAt'>[] = [
     enabled: false,
     config: {},
   },
-  {
-    name: 'Sid',
-    description: 'AI focus companion - roasts you when distracted with Gen Z humor 😈',
-    version: '1.0.0',
-    icon: 'SD',
-    author: 'Lockin Browser',
-    type: 'builtin',
-    enabled: false,
-    config: {
-      sassLevel: 'medium', // mild, medium, savage
-      popupFrequency: 'medium', // low, medium, high
-      enableCamera: false, // Camera for face detection
-      enableOCR: true, // Screenshot OCR
-      distractionThreshold: 45, // Seconds before popup
-      cooldownAfterDismiss: 180, // 3 min cooldown after dismiss
-      cooldownAfterConversation: 300, // 5 min after conversation
-      maxPopupsPerHour: 6,
-      quietHoursStart: null, // 0-23 or null
-      quietHoursEnd: null, // 0-23 or null
-    },
-  },
+  // Sid removed from built-in extensions - now integrated as Sid 2.0 in sidebar Agent view
 ];
 
 export class ExtensionService {

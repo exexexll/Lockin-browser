@@ -1,10 +1,9 @@
-import React, { useEffect, useState, memo, useCallback } from 'react';
+import React, { useEffect, useState, memo, useCallback, lazy, Suspense } from 'react';
 import {
   ChevronLeft,
   Plus,
   Clock,
   Target,
-  TrendingUp,
   Settings,
   Download,
   Pause,
@@ -23,8 +22,13 @@ import {
   ChevronUp,
   Lock,
   Cloud,
+  Mic,
+  TrendingUp,
 } from 'lucide-react';
 import logoImage from '../assets/logo.png';
+
+// Lazy load Agent View (Sid 2.0)
+const AgentView = lazy(() => import('./SidVisualizer/AgentView').then(module => ({ default: module.AgentView })));
 
 interface Extension {
   id: string;
@@ -50,6 +54,8 @@ interface Session {
   endedAt: Date | null;
   focusScore: number | null;
   summary: string | null;
+  totalPages?: number;
+  focusedPages?: number;
 }
 
 interface Profile {
@@ -80,6 +86,9 @@ interface SidebarProps {
   grayscaleLogo?: boolean;
   onDeviceSyncClick?: () => void;
   isSyncConnected?: boolean;
+  vibrancyColor?: string | null;  // Dynamic color from music vibrancy
+  activeView?: 'browse' | 'agent';  // Made optional - no longer used for tabs
+  onViewChange?: (view: 'browse' | 'agent') => void;  // Made optional - no longer used for tabs
 }
 
 // Get icon for extension
@@ -96,6 +105,7 @@ const getExtensionIcon = (name: string) => {
 };
 
 // Active Extensions Quick Toggle Panel - Memoized
+// NOTE: Now used inside GadgetContainer which handles expand/collapse
 const ActiveExtensionsPanel = memo<{
   hasActiveSession?: boolean;
   onFocusLockClick?: () => void;
@@ -104,7 +114,6 @@ const ActiveExtensionsPanel = memo<{
 }>(({ hasActiveSession, onFocusLockClick, focusLockActive, onShowToast }) => {
   const [extensions, setExtensions] = useState<Extension[]>([]);
   const [chromeExtensions, setChromeExtensions] = useState<ChromeExtensionQuickToggle[]>([]);
-  const [isExpanded, setIsExpanded] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
 
   useEffect(() => {
@@ -188,84 +197,75 @@ const ActiveExtensionsPanel = memo<{
     }
   }, [onShowToast]);
 
-  const enabledExtensions = extensions.filter(e => e.type === 'builtin');
+  // Sync Focus Lock extension state with actual focusLockActive state
+  const enabledExtensions = extensions
+    .filter(e => e.type === 'builtin')
+    .map(ext => {
+      if (ext.name === 'Focus Lock') {
+        return { ...ext, enabled: focusLockActive ?? false };
+      }
+      return ext;
+    });
   const hasAnyExtensions = enabledExtensions.length > 0 || chromeExtensions.length > 0;
   
-  if (!hasAnyExtensions) return null;
+  if (!hasAnyExtensions) {
+    return (
+      <div className="text-center py-3 text-white/30">
+        <Puzzle className="w-5 h-5 mx-auto mb-1.5 opacity-50" />
+        <p className="text-xs">No extensions enabled</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="mt-1 ml-8 mr-2">
-      <button
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="flex items-center gap-1 text-[10px] text-white/40 hover:text-white/60 mb-1"
-      >
-        {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-        Quick Toggles
-      </button>
+    <div className="flex flex-wrap gap-1.5">
+      {enabledExtensions.map(ext => (
+        <button
+          key={ext.id}
+          onClick={() => handleToggle(ext)}
+          disabled={loading === ext.id}
+          className={`
+            flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium
+            transition-all duration-200
+            ${ext.enabled 
+              ? 'bg-white/10 text-white/80 border border-white/15' 
+              : 'bg-white/[0.02] text-white/40 border border-transparent hover:border-white/10'
+            }
+            ${loading === ext.id ? 'opacity-50' : ''}
+          `}
+        >
+          {getExtensionIcon(ext.name)}
+          <span className="truncate">{ext.name}</span>
+        </button>
+      ))}
       
-        {isExpanded && (
-            <div className="max-h-[160px] overflow-y-auto space-y-0.5 pr-1 scrollbar-thin">
-              {enabledExtensions.map(ext => (
-                <button
-                  key={ext.id}
-                  onClick={() => handleToggle(ext)}
-                  disabled={loading === ext.id}
-              className={`w-full flex items-center justify-between p-1.5 rounded-lg text-xs ${
-                    ext.enabled 
-                  ? 'border' 
-                      : 'bg-white/5 text-white/40 border border-transparent hover:bg-white/10'
-                  } ${loading === ext.id ? 'opacity-50' : ''}`}
-              style={ext.enabled ? {
-                background: 'rgba(var(--lockin-accent-rgb), 0.2)',
-                color: 'var(--lockin-accent)',
-                borderColor: 'rgba(var(--lockin-accent-rgb), 0.3)',
-              } : undefined}
-                >
-                  <div className="flex items-center gap-1.5">
-                    {getExtensionIcon(ext.name)}
-                    <span className="truncate text-[11px]">{ext.name}</span>
-                  </div>
-              <div 
-                className="w-6 h-3.5 rounded-full"
-                style={{ background: ext.enabled ? 'var(--lockin-accent)' : 'rgba(255,255,255,0.2)' }}
-              >
-                <div
-                      className="w-2.5 h-2.5 mt-0.5 rounded-full bg-white"
-                  style={{ transform: `translateX(${ext.enabled ? 12 : 2}px)` }}
-                    />
-                  </div>
-                </button>
-              ))}
-              
-              {chromeExtensions.map(ext => (
-                <button
-                  key={ext.id}
-                  onClick={() => handleChromeToggle(ext)}
-                  disabled={loading === ext.id}
-              className={`w-full flex items-center justify-between p-1.5 rounded-lg text-xs ${
-                    ext.enabled 
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
-                      : 'bg-white/5 text-white/40 border border-transparent hover:bg-white/10'
-                  } ${loading === ext.id ? 'opacity-50' : ''}`}
-                >
-                  <div className="flex items-center gap-1.5">
-                    {ext.iconBase64 ? (
-                  <img src={`data:image/png;base64,${ext.iconBase64}`} alt="" className="w-3.5 h-3.5 rounded" />
-                    ) : (
-                      <Puzzle className="w-3.5 h-3.5" />
-                    )}
-                    <span className="truncate text-[11px]">{ext.name.split(' ')[0]}</span>
-                  </div>
-              <div className={`w-6 h-3.5 rounded-full ${ext.enabled ? 'bg-emerald-500' : 'bg-white/20'}`}>
-                <div
-                      className="w-2.5 h-2.5 mt-0.5 rounded-full bg-white"
-                  style={{ transform: `translateX(${ext.enabled ? 12 : 2}px)` }}
-                    />
-                  </div>
-                </button>
-              ))}
-            </div>
-        )}
+      {chromeExtensions.map(ext => (
+        <button
+          key={ext.id}
+          onClick={() => handleChromeToggle(ext)}
+          disabled={loading === ext.id}
+          className={`
+            flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium
+            transition-all duration-200
+            ${ext.enabled 
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
+              : 'bg-white/[0.02] text-white/40 border border-transparent hover:border-white/10'
+            }
+            ${loading === ext.id ? 'opacity-50' : ''}
+          `}
+        >
+          {ext.iconBase64 ? (
+            <img 
+              src={ext.iconBase64.startsWith('data:') ? ext.iconBase64 : `data:image/png;base64,${ext.iconBase64}`} 
+              alt="" 
+              className="w-3.5 h-3.5 rounded" 
+            />
+          ) : (
+            <Puzzle className="w-3.5 h-3.5" />
+          )}
+          <span className="truncate">{ext.name.split(' ')[0]}</span>
+        </button>
+      ))}
     </div>
   );
 });
@@ -310,15 +310,16 @@ const ActiveSessionCard = memo<{
     return () => clearInterval(interval);
   }, [session.id]);
 
+  // Collapsed state
   if (!expanded) {
-  return (
-    <div
-        className="rounded-xl p-2"
-      style={{
-        background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.15) 0%, rgba(34, 197, 94, 0.05) 100%)',
-        border: '1px solid rgba(34, 197, 94, 0.2)',
-      }}
-    >
+    return (
+      <div
+        className="rounded-xl p-2 session-card-enter"
+        style={{
+          background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.15) 0%, rgba(34, 197, 94, 0.05) 100%)',
+          border: '1px solid rgba(34, 197, 94, 0.2)',
+        }}
+      >
         <div className="flex items-center justify-center">
           <div className="w-9 h-9 rounded-full bg-emerald-500/20 flex items-center justify-center">
             <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -328,9 +329,10 @@ const ActiveSessionCard = memo<{
     );
   }
 
+  // Expanded state
   return (
     <div
-      className="rounded-xl p-3"
+      className="rounded-xl p-3 session-card-enter"
       style={{
         background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.15) 0%, rgba(34, 197, 94, 0.05) 100%)',
         border: '1px solid rgba(34, 197, 94, 0.2)',
@@ -386,7 +388,7 @@ const ActiveSessionCard = memo<{
   );
 });
 
-// Sidebar Button - Memoized
+// Sidebar Button - Memoized with smooth transitions
 const SidebarButton = memo<{
   onClick: () => void;
   expanded: boolean;
@@ -396,15 +398,354 @@ const SidebarButton = memo<{
 }>(({ onClick, expanded, icon, label, badge }) => (
   <button
     onClick={onClick}
-    className={`w-full flex items-center p-2 rounded-lg hover:bg-white/5 ${expanded ? 'justify-start gap-3' : 'justify-center'}`}
+    className="w-full flex items-center p-2 rounded-lg hover:bg-white/5"
+    style={{
+      justifyContent: expanded ? 'flex-start' : 'center',
+      gap: expanded ? '12px' : '0',
+      transition: 'gap 0.32s cubic-bezier(0.16, 1, 0.3, 1)',
+    }}
   >
-    <div className="relative flex-shrink-0">
+    <div className="relative flex-shrink-0" style={{ transition: 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)' }}>
       {icon}
       {badge}
     </div>
-    {expanded && <span className="text-sm text-white/60">{label}</span>}
+    <span 
+      className="text-sm text-white/60 whitespace-nowrap"
+      style={{
+        opacity: expanded ? 1 : 0,
+        transform: expanded ? 'translateX(0)' : 'translateX(-6px)',
+        transition: expanded 
+          ? 'opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1) 0.08s, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.05s'
+          : 'opacity 0.12s cubic-bezier(0.4, 0, 1, 1), transform 0.15s cubic-bezier(0.4, 0, 1, 1)',
+        pointerEvents: expanded ? 'auto' : 'none',
+        width: expanded ? 'auto' : '0',
+        overflow: 'hidden',
+      }}
+    >
+      {label}
+    </span>
   </button>
 ));
+
+// Session End Animation Component
+const SessionEndAnimation = memo<{
+  expanded: boolean;
+  sessionGoal: string;
+  onComplete: () => void;
+}>(({ expanded, sessionGoal, onComplete }) => {
+  const [phase, setPhase] = useState<'complete' | 'exit'>('complete');
+  
+  useEffect(() => {
+    // Show completion for 1.2s, then fade out
+    const exitTimer = setTimeout(() => {
+      setPhase('exit');
+    }, 1200);
+    
+    // Call onComplete after exit animation
+    const completeTimer = setTimeout(() => {
+      onComplete();
+    }, 1500);
+    
+    return () => {
+      clearTimeout(exitTimer);
+      clearTimeout(completeTimer);
+    };
+  }, [onComplete]);
+  
+  if (!expanded) {
+    return (
+      <div
+        className={`rounded-xl p-2 ${phase === 'complete' ? 'session-complete-enter' : 'session-complete-exit'}`}
+        style={{
+          background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(34, 197, 94, 0.08) 100%)',
+          border: '1px solid rgba(34, 197, 94, 0.3)',
+        }}
+      >
+        <div className="flex items-center justify-center">
+          <div className="w-9 h-9 rounded-full bg-emerald-500/30 flex items-center justify-center">
+            <svg className="w-5 h-5 checkmark-pop" viewBox="0 0 24 24" fill="none">
+              <path 
+                d="M5 13l4 4L19 7" 
+                stroke="#22c55e" 
+                strokeWidth="2.5" 
+                strokeLinecap="round" 
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  
+  return (
+    <div
+      className={`rounded-xl p-4 ${phase === 'complete' ? 'session-complete-enter' : 'session-complete-exit'}`}
+      style={{
+        background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(34, 197, 94, 0.08) 100%)',
+        border: '1px solid rgba(34, 197, 94, 0.3)',
+      }}
+    >
+      <div className="flex flex-col items-center text-center">
+        {/* Animated checkmark circle */}
+        <div className="relative w-14 h-14 mb-3">
+          <svg className="w-14 h-14 -rotate-90" viewBox="0 0 40 40">
+            <circle
+              cx="20"
+              cy="20"
+              r="16"
+              fill="none"
+              stroke="rgba(34, 197, 94, 0.2)"
+              strokeWidth="3"
+            />
+            <circle
+              className="completion-ring"
+              cx="20"
+              cy="20"
+              r="16"
+              fill="none"
+              stroke="#22c55e"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+          </svg>
+          <div className="absolute inset-0 flex items-center justify-center">
+            <svg className="w-6 h-6 checkmark-pop" viewBox="0 0 24 24" fill="none">
+              <path 
+                d="M5 13l4 4L19 7" 
+                stroke="#22c55e" 
+                strokeWidth="2.5" 
+                strokeLinecap="round" 
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        </div>
+        
+        <span className="text-emerald-400 font-medium text-sm mb-1">Session Complete!</span>
+        <span className="text-white/50 text-xs line-clamp-1">{sessionGoal}</span>
+      </div>
+    </div>
+  );
+});
+
+// ============= Gadget Sub-Components =============
+
+// Voice Assistant Mini Widget for Sidebar
+const VoiceAssistantMiniWidget = memo<{
+  onFullViewClick: () => void;
+  vibrancyColor?: string | null;
+}>(({ onFullViewClick, vibrancyColor }) => {
+  const [isConnected, setIsConnected] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  
+  // Listen for voice assistant state updates from the backend
+  useEffect(() => {
+    const handleVoiceState = (state: { connected?: boolean; listening?: boolean }) => {
+      if (state.connected !== undefined) setIsConnected(state.connected);
+      if (state.listening !== undefined) setIsListening(state.listening);
+    };
+    
+    // Subscribe to voice state updates if available
+    const unsub = (window as any).lockin?.onVoiceStateChange?.(handleVoiceState);
+    
+    // Check initial state
+    (window as any).lockin?.getVoiceState?.().then((state: any) => {
+      if (state) handleVoiceState(state);
+    }).catch(() => {});
+    
+    return () => unsub?.();
+  }, []);
+
+  const statusColor = isConnected ? (isListening ? (vibrancyColor || '#a855f7') : '#22c55e') : '#6b7280';
+  const statusText = isListening ? 'Listening...' : isConnected ? 'Ready' : 'Click to start';
+  
+  return (
+    <button
+      onClick={onFullViewClick}
+      className="w-full flex items-center gap-3 p-2.5 rounded-lg bg-white/[0.02] hover:bg-white/[0.05] 
+                 border border-transparent hover:border-white/10 transition-all duration-200 group"
+    >
+      <div 
+        className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-300 ${isListening ? 'animate-pulse' : ''}`}
+        style={{
+          background: vibrancyColor ? `${vibrancyColor}20` : 'rgba(168, 85, 247, 0.15)',
+          border: `1px solid ${isListening ? (vibrancyColor || '#a855f7') : 'rgba(168, 85, 247, 0.3)'}`,
+          boxShadow: isListening ? `0 0 12px ${vibrancyColor || '#a855f7'}40` : 'none',
+        }}
+      >
+        <Sparkles className="w-4 h-4" style={{ color: vibrancyColor || '#a855f7' }} />
+      </div>
+      <div className="flex-1 text-left">
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-medium text-white/80">Sid 2.0</span>
+          <div 
+            className="w-1.5 h-1.5 rounded-full transition-colors"
+            style={{ background: statusColor }}
+          />
+        </div>
+        <span className="text-[10px] text-white/40">{statusText}</span>
+      </div>
+      <Mic className={`w-4 h-4 transition-colors ${isListening ? 'text-purple-400' : 'text-white/30 group-hover:text-white/50'}`} />
+    </button>
+  );
+});
+
+VoiceAssistantMiniWidget.displayName = 'VoiceAssistantMiniWidget';
+
+// Start Session Button
+const StartSessionButton = memo<{
+  onClick: () => void;
+  vibrancyColor?: string | null;
+  getVibrancyRgb: () => string | null;
+}>(({ onClick, vibrancyColor, getVibrancyRgb }) => (
+  <button
+    onClick={onClick}
+    className="w-full flex items-center group p-2.5 gap-3 rounded-lg
+               bg-white/[0.02] hover:bg-white/[0.05] border border-transparent hover:border-white/10
+               transition-all duration-200"
+  >
+    <div 
+      className="rounded-xl flex items-center justify-center flex-shrink-0 w-10 h-10 transition-transform duration-200 group-hover:scale-105"
+      style={{
+        background: vibrancyColor 
+          ? `rgba(${getVibrancyRgb()}, 0.15)`
+          : 'rgba(var(--lockin-accent-rgb), 0.12)',
+      }}
+    >
+      <Plus style={{ 
+        color: vibrancyColor || 'var(--lockin-accent)', 
+        width: 20, 
+        height: 20,
+        strokeWidth: 2.5,
+      }} />
+    </div>
+    <div className="text-left">
+      <p className="text-sm font-medium text-white/80">Start Focus Session</p>
+      <p className="text-[10px] text-white/40 uppercase tracking-wider">Define your goal</p>
+    </div>
+  </button>
+));
+
+StartSessionButton.displayName = 'StartSessionButton';
+
+// Quick Actions Grid
+const QuickActionsGrid = memo<{
+  onHistoryClick: () => void;
+  onAlbumsClick: () => void;
+  onDeviceSyncClick: () => void;
+  onExtensionsClick: () => void;
+  onImportClick: () => void;
+  onSettingsClick: () => void;
+  isSyncConnected?: boolean;
+}>(({ onHistoryClick, onAlbumsClick, onDeviceSyncClick, onExtensionsClick, onImportClick, onSettingsClick, isSyncConnected }) => (
+  <div className="grid grid-cols-3 gap-1.5">
+    <QuickActionButton icon={<History className="w-4 h-4" />} label="History" onClick={onHistoryClick} />
+    <QuickActionButton icon={<Folder className="w-4 h-4" />} label="Albums" onClick={onAlbumsClick} color="#818cf8" />
+    <QuickActionButton 
+      icon={<Cloud className="w-4 h-4" />} 
+      label="Sync" 
+      onClick={onDeviceSyncClick} 
+      color="#34d399"
+      badge={isSyncConnected ? <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-green-400 rounded-full animate-pulse" /> : undefined}
+    />
+    <QuickActionButton icon={<Puzzle className="w-4 h-4" />} label="Extensions" onClick={onExtensionsClick} color="#22d3ee" />
+    <QuickActionButton icon={<Download className="w-4 h-4" />} label="Import" onClick={onImportClick} />
+    <QuickActionButton icon={<Settings className="w-4 h-4" />} label="Settings" onClick={onSettingsClick} />
+  </div>
+));
+
+QuickActionsGrid.displayName = 'QuickActionsGrid';
+
+// Single Quick Action Button
+const QuickActionButton = memo<{
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  color?: string;
+  badge?: React.ReactNode;
+}>(({ icon, label, onClick, color, badge }) => (
+  <button
+    onClick={onClick}
+    className="flex flex-col items-center gap-1.5 p-2.5 rounded-lg 
+               bg-white/[0.02] hover:bg-white/[0.06] border border-transparent hover:border-white/10
+               transition-all duration-200 group relative"
+  >
+    <div className="relative" style={{ color: color || 'rgba(255,255,255,0.5)' }}>
+      {icon}
+      {badge}
+    </div>
+    <span className="text-[9px] text-white/40 group-hover:text-white/60 font-medium uppercase tracking-wider transition-colors">
+      {label}
+    </span>
+  </button>
+));
+
+QuickActionButton.displayName = 'QuickActionButton';
+
+// Session History List
+const SessionHistoryList = memo<{
+  sessions: Session[];
+  onViewSession: (sessionId: string) => void;
+  formatDate: (date: Date) => string;
+  formatDuration: (start: Date, end: Date | null) => string;
+  getScoreColor: (score: number | null) => string;
+}>(({ sessions, onViewSession, formatDate, formatDuration, getScoreColor }) => {
+  if (sessions.length === 0) {
+    return (
+      <div className="text-center py-4 text-white/30">
+        <Target className="w-6 h-6 mx-auto mb-1.5 opacity-50" />
+        <p className="text-xs">No sessions yet</p>
+        <p className="text-[10px] mt-0.5 text-white/20">Start one to begin tracking</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5 max-h-[250px] overflow-y-auto pr-1">
+      {sessions.map((session) => {
+        const displayScore = (session.focusScore && session.focusScore > 0)
+          ? session.focusScore
+          : ((session.totalPages ?? 0) > 0 
+              ? Math.round(((session.focusedPages ?? 0) / (session.totalPages ?? 1)) * 100)
+              : (session.endedAt ? 100 : null));
+        
+        return (
+          <button
+            key={session.id}
+            onClick={() => onViewSession(session.id)}
+            className="w-full text-left p-2.5 rounded-lg bg-white/[0.02] hover:bg-white/[0.05] 
+                       border border-transparent hover:border-white/10 transition-all duration-200 group"
+          >
+            <div className="flex items-start justify-between mb-1">
+              <span className="text-[10px] text-white/40 uppercase tracking-wider">
+                {formatDate(session.startedAt)}
+              </span>
+              {displayScore !== null && (
+                <div className={`flex items-center gap-1 ${getScoreColor(displayScore)}`}>
+                  <TrendingUp className="w-3 h-3" />
+                  <span className="text-xs font-mono font-medium">{displayScore}%</span>
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-white/70 line-clamp-2 mb-1.5">{session.goal}</p>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1 text-[10px] text-white/30">
+                <Clock className="w-3 h-3" />
+                {formatDuration(session.startedAt, session.endedAt)}
+              </div>
+              <Eye className="w-3 h-3 text-white/20 group-hover:text-white/40 transition-colors" />
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+});
+
+SessionHistoryList.displayName = 'SessionHistoryList';
+
+// ============= Main Sidebar Component =============
 
 const Sidebar: React.FC<SidebarProps> = ({
   expanded,
@@ -425,7 +766,48 @@ const Sidebar: React.FC<SidebarProps> = ({
   grayscaleLogo,
   onDeviceSyncClick,
   isSyncConnected,
+  vibrancyColor,
+  activeView,
+  onViewChange,
 }) => {
+  // Helper for vibrancy-aware colors
+  const getVibrancyRgb = useCallback(() => {
+    if (!vibrancyColor) return null;
+    const hex = vibrancyColor.replace('#', '');
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    return `${r}, ${g}, ${b}`;
+  }, [vibrancyColor]);
+  
+  // Session end animation state
+  const [isEndingSession, setIsEndingSession] = useState(false);
+  const [endingSessionGoal, setEndingSessionGoal] = useState('');
+  const [showStartButton, setShowStartButton] = useState(true);
+  
+  // Handle session end with animation
+  const handleEndSessionWithAnimation = useCallback(() => {
+    if (currentSession) {
+      setEndingSessionGoal(currentSession.goal);
+      setIsEndingSession(true);
+      setShowStartButton(false);
+      onEndSession();
+    }
+  }, [currentSession, onEndSession]);
+  
+  // When session ends naturally (currentSession becomes null)
+  useEffect(() => {
+    if (!currentSession && !isEndingSession) {
+      setShowStartButton(true);
+    }
+  }, [currentSession, isEndingSession]);
+  
+  // Animation complete callback
+  const handleEndAnimationComplete = useCallback(() => {
+    setIsEndingSession(false);
+    setShowStartButton(true);
+  }, []);
+  
   const formatDuration = useCallback((start: Date, end: Date | null): string => {
     const endTime = end ? new Date(end).getTime() : Date.now();
     const diffMs = endTime - new Date(start).getTime();
@@ -456,204 +838,248 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const pastSessions = sessions.filter(s => s.id !== currentSession?.id).slice(0, 8);
 
-  const sidebarWidth = expanded ? 320 : 60;
+  // Width driven by expanded state - CSS handles smooth animation
+  const sidebarWidth = expanded ? 320 : 12;
+
+  // Hover trigger for opening (stays open until user clicks collapse)
+  const hoverTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
   
-  // Track transitioning state for will-change optimization
-  const [isTransitioning, setIsTransitioning] = useState(false);
-  const transitionTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
-  
-  // Trigger transition state when expanded changes
-  useEffect(() => {
-    setIsTransitioning(true);
-    // Clear any existing timeout
-    if (transitionTimeoutRef.current) {
-      clearTimeout(transitionTimeoutRef.current);
+  // Handle hover enter on trigger edge - opens sidebar
+  const handleMouseEnter = useCallback(() => {
+    if (!expanded) {
+      // Small delay before expanding to prevent accidental triggers
+      hoverTimeoutRef.current = setTimeout(() => {
+        onToggle(true);
+      }, 120);
     }
-    // Remove transitioning class after animation completes (200ms)
-    transitionTimeoutRef.current = setTimeout(() => {
-      setIsTransitioning(false);
-    }, 220);
-    
+  }, [expanded, onToggle]);
+  
+  // Handle hover leave - just cancel pending open, don't auto-close
+  const handleMouseLeave = useCallback(() => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    // Sidebar stays open - user must click collapse button
+  }, []);
+  
+  // Cleanup timeouts
+  useEffect(() => {
     return () => {
-      if (transitionTimeoutRef.current) {
-        clearTimeout(transitionTimeoutRef.current);
+      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+    };
+  }, []);
+  
+  // Handle collapse button click - only way to close
+  const handleCollapse = useCallback(() => {
+    onToggle(false);
+  }, [onToggle]);
+
+  // Tab state: 'ai' or 'browser'
+  const [activeTab, setActiveTab] = useState<'ai' | 'browser'>('browser');
+  
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (!expanded) return;
+    
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Only handle when sidebar is focused (not when typing in inputs)
+      const activeElement = document.activeElement;
+      if (activeElement && (
+        activeElement.tagName === 'INPUT' || 
+        activeElement.tagName === 'TEXTAREA' ||
+        activeElement.getAttribute('contenteditable') === 'true'
+      )) {
+        return;
+      }
+      
+      // Escape to collapse sidebar
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleCollapse();
+      }
+      
+      // Arrow keys to switch tabs
+      if (e.key === 'ArrowLeft' && activeTab === 'browser') {
+        e.preventDefault();
+        setActiveTab('ai');
+      } else if (e.key === 'ArrowRight' && activeTab === 'ai') {
+        e.preventDefault();
+        setActiveTab('browser');
       }
     };
-  }, [expanded]);
+    
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [expanded, handleCollapse, activeTab]);
+
+  // Show content based on expanded state
+  const showContent = expanded;
+  // Show trigger when collapsed
+  const showTrigger = !expanded;
 
   return (
     <div
-      className={`h-full flex flex-col flex-shrink-0 relative z-20 overflow-hidden sidebar-container ${isTransitioning ? 'transitioning' : ''}`}
+      className="h-full flex flex-col flex-shrink-0 relative z-50 overflow-hidden sidebar-container"
       style={{
         width: sidebarWidth,
         minWidth: sidebarWidth,
+        background: showContent ? 'rgba(10, 10, 15, 0.98)' : 'transparent',
+        borderRight: showContent ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
       }}
-      onClick={!expanded ? () => onToggle(true) : undefined}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
     >
-      {/* Click overlay for collapsed state */}
-      {!expanded && (
-        <div 
-          className="absolute inset-0 z-50 hover:bg-white/5 cursor-pointer"
-          onClick={() => onToggle(true)}
-        />
+      {/* Trigger edge indicator - visible when collapsed or collapsing */}
+      {showTrigger && (
+        <div className="absolute inset-0 flex items-center justify-center cursor-pointer sidebar-trigger-edge">
+          <div 
+            className="w-[3px] h-16 rounded-full transition-all duration-200"
+            style={{
+              background: 'rgba(255,255,255,0.2)',
+              boxShadow: '0 0 8px rgba(255,255,255,0.1)',
+            }}
+          />
+        </div>
       )}
       
-      {/* Header */}
-      <div className="h-[52px] flex items-center drag-region px-4">
-        <div className="flex items-center gap-2.5">
-          <img 
-            src={logoImage} 
-            alt="Lockin" 
-            className="w-7 h-7 object-contain flex-shrink-0"
-            style={{ filter: grayscaleLogo ? 'grayscale(100%) contrast(1.1)' : 'none' }}
-          />
-          <span 
-            className={`font-display font-bold text-lg whitespace-nowrap ${grayscaleLogo ? 'text-white' : 'gradient-text'}`}
-            style={{
-              opacity: expanded ? 1 : 0,
-              transform: expanded ? 'translateX(0)' : 'translateX(-8px)',
-              transition: 'opacity 150ms ease-out, transform 150ms ease-out',
-              pointerEvents: expanded ? 'auto' : 'none',
-            }}
-          >
-            Lockin
-          </span>
-        </div>
-        <div className="flex-1" style={{ display: expanded ? 'block' : 'none' }} />
-          <button
-          onClick={(e) => { e.stopPropagation(); onToggle(false); }}
-          className="no-drag p-1.5 rounded-lg hover:bg-white/10 flex-shrink-0"
-          style={{
-            opacity: expanded ? 1 : 0,
-            transform: expanded ? 'translateX(0)' : 'translateX(8px)',
-            transition: 'opacity 150ms ease-out, transform 150ms ease-out',
-            pointerEvents: expanded ? 'auto' : 'none',
-          }}
-          >
-            <ChevronLeft className="w-4 h-4 text-white/50" />
-          </button>
-      </div>
-
-      {/* Current Session */}
-      <div className="py-2 px-3">
-        {currentSession ? (
-          <ActiveSessionCard
-            session={currentSession}
-            expanded={expanded}
-            onEndSession={onEndSession}
-          />
-        ) : (
-          <button
-            onClick={onNewSession}
-            className="w-full rounded-2xl flex items-center group hover:brightness-110"
-            style={{
-              background: 'linear-gradient(135deg, rgba(var(--lockin-accent-rgb), 0.15) 0%, rgba(var(--lockin-accent-rgb), 0.05) 100%)',
-              border: '1px solid rgba(var(--lockin-accent-rgb), 0.2)',
-              padding: expanded ? 12 : 8,
-              gap: expanded ? 12 : 0,
-              justifyContent: expanded ? 'flex-start' : 'center',
-            }}
-          >
-            <div 
-              className="rounded-xl flex items-center justify-center group-hover:scale-105 flex-shrink-0"
-              style={{
-                background: 'rgba(var(--lockin-accent-rgb), 0.2)',
-                width: expanded ? 40 : 32,
-                height: expanded ? 40 : 32,
-              }}
+      {/* Main sidebar content - show when wide enough */}
+      {showContent && (
+        <div className="flex flex-col h-full">
+          {/* Header with Logo */}
+          <div className="h-[52px] flex items-center drag-region px-4">
+            <div className="flex items-center gap-2.5">
+              <img 
+                src={logoImage} 
+                alt="Lockin" 
+                className="w-7 h-7 object-contain flex-shrink-0"
+                style={{ 
+                  filter: grayscaleLogo ? 'grayscale(100%) contrast(1.1)' : 'none',
+                }}
+              />
+              <span className={`font-display font-bold text-lg whitespace-nowrap ${grayscaleLogo ? 'text-white' : 'gradient-text'}`}>
+                Lockin
+              </span>
+            </div>
+            <div className="flex-1" />
+            <button
+              onClick={(e) => { e.stopPropagation(); handleCollapse(); }}
+              className="no-drag p-1.5 rounded-lg hover:bg-white/10 flex-shrink-0 transition-colors"
+              title="Collapse sidebar"
             >
-              <Plus style={{ color: 'var(--lockin-accent)', width: expanded ? 20 : 16, height: expanded ? 20 : 16 }} />
-            </div>
-            {expanded && (
-              <div className="text-left">
-                <p className="text-sm font-bold text-white/90 whitespace-nowrap">Start Focus Session</p>
-                <p className="text-[10px] text-white/40 whitespace-nowrap uppercase tracking-wider">Define your goal</p>
-            </div>
-            )}
-          </button>
-        )}
-      </div>
+              <ChevronLeft className="w-4 h-4 text-white/50" />
+            </button>
+          </div>
 
-      {/* Session History */}
-      <div className={`flex-1 px-3 py-2 ${expanded ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'}`}>
-        {expanded && (
-          <div>
-          <div className="flex items-center gap-2 mb-3 px-1">
-                <Clock className="w-4 h-4 text-white/40" />
-              <span className="text-xs font-medium text-white/40 uppercase tracking-wider">Recent Sessions</span>
-              </div>
-              
-              <div className="space-y-2">
-              {pastSessions.map((session) => (
-                  <button
-                    key={session.id}
-                    onClick={() => onViewSession(session.id)}
-                  className="w-full text-left p-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 group"
-                  >
-                    <div className="flex items-start justify-between mb-2">
-                    <span className="text-xs text-white/40">{formatDate(session.startedAt)}</span>
-                      {session.focusScore !== null && (
-                        <div className={`flex items-center gap-1 ${getScoreColor(session.focusScore)}`}>
-                          <TrendingUp className="w-3 h-3" />
-                        <span className="text-xs font-mono font-medium">{session.focusScore}%</span>
-                        </div>
-                      )}
-                    </div>
-                  <p className="text-sm text-white/80 line-clamp-2 mb-2">{session.goal}</p>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1 text-xs text-white/30">
-                        <Clock className="w-3 h-3" />
-                        {formatDuration(session.startedAt, session.endedAt)}
-                      </div>
-                    <Eye className="w-3.5 h-3.5 text-white/20 group-hover:text-white/40" />
-                    </div>
-                  </button>
-                ))}
+          {/* Simple Two-Tab Bar */}
+          <div className="flex border-b border-white/5">
+            <button
+              onClick={() => setActiveTab('ai')}
+              className={`flex-1 py-2 text-xs font-medium transition-colors relative ${
+                activeTab === 'ai' ? 'text-white' : 'text-white/40 hover:text-white/60'
+              }`}
+            >
+              Sid AI
+              {activeTab === 'ai' && (
+                <div 
+                  className="absolute bottom-0 left-4 right-4 h-0.5 rounded-full"
+                  style={{ background: vibrancyColor || '#a855f7' }}
+                />
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab('browser')}
+              className={`flex-1 py-2 text-xs font-medium transition-colors relative ${
+                activeTab === 'browser' ? 'text-white' : 'text-white/40 hover:text-white/60'
+              }`}
+            >
+              Browser
+              {activeTab === 'browser' && (
+                <div className="absolute bottom-0 left-4 right-4 h-0.5 rounded-full bg-white/50" />
+              )}
+            </button>
+          </div>
 
-                {pastSessions.length === 0 && (
-                  <div className="text-center py-8 text-white/30">
-                    <Target className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                    <p className="text-sm">No sessions yet</p>
-                    <p className="text-xs mt-1">Start one to begin tracking</p>
+          {/* Tab Content */}
+          {activeTab === 'ai' ? (
+            /* ===== SID AI TAB ===== */
+            <div className="flex-1 overflow-hidden">
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center py-16">
+                    <Sparkles className="w-6 h-6 text-purple-400 animate-pulse" />
                   </div>
-                )}
+                }
+              >
+                <AgentView 
+                  onOpenSettings={onSettingsClick}
+                  onError={(err) => onShowToast?.(err, 'error')}
+                  onOpenResult={(url) => {
+                    (window as any).lockin?.createTab?.(url);
+                  }}
+                  vibrancyColor={vibrancyColor}
+                  onCollapse={handleCollapse}
+                />
+              </Suspense>
+            </div>
+          ) : (
+            /* ===== BROWSER TAB (Original Design) ===== */
+            <div className="flex-1 px-3 py-3 overflow-y-auto overflow-x-hidden">
+              {/* Current Session / Start Session */}
+              <div className="mb-4">
+                {currentSession ? (
+                  <ActiveSessionCard
+                    key={currentSession.id}
+                    session={currentSession}
+                    expanded={true}
+                    onEndSession={handleEndSessionWithAnimation}
+                  />
+                ) : isEndingSession ? (
+                  <SessionEndAnimation
+                    expanded={true}
+                    sessionGoal={endingSessionGoal}
+                    onComplete={handleEndAnimationComplete}
+                  />
+                ) : showStartButton ? (
+                  <StartSessionButton
+                    onClick={onNewSession}
+                    vibrancyColor={vibrancyColor}
+                    getVibrancyRgb={getVibrancyRgb}
+                  />
+                ) : null}
               </div>
+
+              {/* Session History */}
+              <SessionHistoryList
+                sessions={pastSessions}
+                onViewSession={onViewSession}
+                formatDate={formatDate}
+                formatDuration={formatDuration}
+                getScoreColor={getScoreColor}
+              />
+
+              {/* Quick Actions */}
+              <QuickActionsGrid
+                onHistoryClick={onHistoryClick}
+                onAlbumsClick={onAlbumsClick}
+                onDeviceSyncClick={onDeviceSyncClick!}
+                onExtensionsClick={onExtensionsClick}
+                onImportClick={onImportClick}
+                onSettingsClick={onSettingsClick}
+                isSyncConnected={isSyncConnected}
+              />
+
+              {/* Extensions Panel */}
+              <ActiveExtensionsPanel
+                hasActiveSession={!!currentSession}
+                onFocusLockClick={onFocusLockClick}
+                focusLockActive={focusLockActive}
+                onShowToast={onShowToast}
+              />
             </div>
-        )}
-      </div>
-
-      {/* Bottom actions */}
-      <div className="p-3 border-t border-white/5 space-y-1">
-        <SidebarButton onClick={onHistoryClick} expanded={expanded} icon={<History className="w-5 h-5 text-white/60" />} label="History" />
-        <SidebarButton onClick={onAlbumsClick} expanded={expanded} icon={<Folder className="w-5 h-5 text-indigo-400" />} label="Albums" />
-        <SidebarButton 
-          onClick={onDeviceSyncClick!} 
-          expanded={expanded} 
-          icon={<Cloud className="w-5 h-5 text-emerald-400" />} 
-          label="Device Sync"
-          badge={isSyncConnected ? <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-green-400 rounded-full animate-pulse" /> : undefined}
-        />
-        <SidebarButton onClick={onExtensionsClick} expanded={expanded} icon={<Puzzle className="w-5 h-5 text-cyan-400" />} label="Extensions" />
-
-        <div className="h-px bg-white/5 my-2 mx-2" />
-
-          {expanded && (
-          <>
-            <div className="px-4 py-2">
-              <p className="text-[10px] font-bold text-white/20 uppercase tracking-[0.2em] mb-2">Extensions</p>
-            </div>
-          <ActiveExtensionsPanel 
-            hasActiveSession={!!currentSession}
-            onFocusLockClick={onFocusLockClick}
-            focusLockActive={focusLockActive}
-            onShowToast={onShowToast}
-          />
-          </>
-        )}
-
-        <SidebarButton onClick={onImportClick} expanded={expanded} icon={<Download className="w-5 h-5 text-white/60" />} label="Import Data" />
-        <SidebarButton onClick={onSettingsClick} expanded={expanded} icon={<Settings className="w-5 h-5 text-white/60" />} label="Settings" />
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

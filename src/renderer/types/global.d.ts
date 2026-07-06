@@ -18,7 +18,8 @@ declare global {
       stop: () => void;
 
       // Sidebar
-      toggleSidebar: (expanded: boolean) => void;
+      toggleSidebar: (expanded: boolean) => Promise<boolean>;
+      onSidebarWidthUpdate: (callback: (width: number) => void) => () => void;
 
       // Session management
       createSession: (data: { goal: string; context: string; files?: string[] }) => Promise<any>;
@@ -46,6 +47,19 @@ declare global {
       getPrivacySettings: () => Promise<any>;
       updatePrivacySettings: (settings: any) => Promise<any>;
       clearBrowsingData: (options: any) => Promise<any>;
+
+      // Content Filter Whitelist
+      getContentWhitelist: () => Promise<string[]>;
+      addToContentWhitelist: (domain: string) => Promise<boolean>;
+      removeFromContentWhitelist: (domain: string) => Promise<boolean>;
+      unblockForSession: (url: string) => Promise<boolean>;
+      isWhitelisted: (url: string) => Promise<boolean>;
+      onWhitelistUpdated: (callback: (list: string[]) => void) => () => void;
+      
+      // Keyword Whitelist (for search terms)
+      getKeywordWhitelist: () => Promise<string[]>;
+      addKeywordToWhitelist: (keyword: string) => Promise<boolean>;
+      removeKeywordFromWhitelist: (keyword: string) => Promise<boolean>;
 
       // Theme
       getTheme: () => Promise<any>;
@@ -116,17 +130,25 @@ declare global {
         createdAt: string;
         deviceType: string;
         chatHistory: any[];
+        results?: any[]; // Full source results (added in latest update)
+        keyInsights?: string[]; // Key insights from research
       }>>;
       getResearchById?: (id: string) => Promise<any>;
       
       // Multi-window management
-      createNewWindow?: (options?: { url?: string }) => Promise<number>;
+      createNewWindow?: (options?: { 
+        url?: string; 
+        inheritSession?: boolean;
+        newSession?: { goal: string; context?: string };
+        isBreakout?: boolean;
+      }) => Promise<number>;
       reorderTabs?: (tabIds: string[]) => void;
       
       // Focus Lock
       focusLockGetRunningApps?: () => Promise<Array<{ name: string; bundleId: string; icon?: string; isAllowed: boolean }>>;
       focusLockActivate?: (data: { sessionId: string; allowedApps: string[] }) => Promise<boolean>;
       focusLockDeactivate?: (force?: boolean) => Promise<boolean>;
+      focusLockForceUnlock?: () => Promise<boolean>;
       focusLockGetState?: () => Promise<{
         isLocked: boolean;
         sessionId: string | null;
@@ -153,6 +175,18 @@ declare global {
       
       // Streaming research event listener (single channel for all events)
       onResearchEvent?: (callback: (event: { type: string; requestId: string; data: any }) => void) => () => void;
+      
+      // ============= Sid 2.0 Research Events =============
+      onSidResearchStart?: (callback: (data: { requestId: string; query: string }) => void) => (() => void);
+      onSidResearchProgress?: (callback: (data: { requestId: string; progress: number; stage: string; message?: string }) => void) => (() => void);
+      onSidResearchResult?: (callback: (data: { requestId: string; query: string; results: any[]; summary?: string; sources?: string[] }) => void) => (() => void);
+      onSidResearchError?: (callback: (data: { requestId: string; error: { code: string; message: string } }) => void) => (() => void);
+      
+      // Tool Calling Events (for multi-step agentic tool execution)
+      onSidToolCallStart?: (callback: (event: { id: string; toolName: string; parameters: Record<string, any>; status: string; timestamp: number; stepNumber?: number; totalSteps?: number }) => void) => (() => void);
+      onSidToolCallProgress?: (callback: (event: { id: string; toolName: string; status: string; stepNumber?: number; totalSteps?: number }) => void) => (() => void);
+      onSidToolCallComplete?: (callback: (event: { id: string; toolName?: string; result?: any; timestamp?: number }) => void) => (() => void);
+      onSidToolCallError?: (callback: (event: { id: string; toolName?: string; error: string; timestamp?: number }) => void) => (() => void);
       
       // Streaming follow-up API - contextual chat with existing results
       followUpStreaming?: (
@@ -197,10 +231,16 @@ declare global {
 
       // Utilities
       getCurrentUrl?: () => Promise<string>;
+
+      // Default Browser
+      isDefaultBrowser?: () => Promise<boolean>;
+      setAsDefaultBrowser?: () => Promise<boolean>;
+      openDefaultBrowserSettings?: () => Promise<boolean>;
       
       // Toast and network notifications
       onShowToast?: (callback: (data: { message: string; type: 'success' | 'error' }) => void) => (() => void);
       onNetworkError?: (callback: (data: { tabId: string; error: string }) => void) => (() => void);
+      onReloadInternalPage?: (callback: () => void) => (() => void);
 
       // Built-in Extensions
       getExtensions?: () => Promise<BuiltInExtension[]>;
@@ -218,7 +258,6 @@ declare global {
       sidGetConfig?: () => Promise<{
         enabled: boolean;
         mode: 'focus' | 'companion' | 'hybrid';
-        sassLevel: 'mild' | 'medium' | 'savage';
         popupFrequency: 'low' | 'medium' | 'high';
         enableCamera: boolean;
         enableOCR: boolean;
@@ -257,6 +296,159 @@ declare global {
         popupId?: string;
         error?: string;
       }>;
+
+      // Sid 2.0 Orchestrator
+      sidOrchestratorStatus?: () => Promise<{
+        isConnected: boolean;
+        isConnecting: boolean;
+        connectionState: 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+        reconnectAttempts: number;
+        lastHeartbeat: number;
+        hasJwtToken: boolean;
+      }>;
+      
+      // Sid 2.0 Voice Command & Research APIs
+      sidSendVoiceCommand?: (command: {
+        transcript: string;
+        mode?: 'regular' | 'deep-research';
+        context?: { currentUrl?: string; activeTab?: any };
+      }) => Promise<{ success: boolean; data?: any; error?: { message: string } }>;
+      
+      sidStartResearch?: (query: string, mode?: 'regular' | 'deep-research', sources?: string[]) => Promise<{
+        success: boolean;
+        requestId?: string;
+        error?: { message: string };
+      }>;
+
+      // ============= Sid Chat History (Persistence) =============
+      sidChatGetConversations?: (profileId?: string, limit?: number) => Promise<Array<{
+        id: string;
+        title: string;
+        created_at: string;
+        updated_at: string;
+        profile_id?: string;
+        mode: 'voice' | 'text';
+        is_pinned: boolean;
+      }>>;
+      
+      sidChatGetOrCreateCurrent?: (profileId?: string) => Promise<{
+        conversation: {
+          id: string;
+          title: string;
+          created_at: string;
+          updated_at: string;
+          profile_id?: string;
+          mode: 'voice' | 'text';
+          is_pinned: boolean;
+        } | null;
+        messages: Array<{
+          id: string;
+          conversation_id: string;
+          role: 'user' | 'assistant';
+          content: string;
+          timestamp: string;
+          metadata?: string;
+        }>;
+      }>;
+      
+      sidChatCreateConversation?: (data: { title?: string; profileId?: string; mode?: 'voice' | 'text' }) => Promise<{
+        success: boolean;
+        conversationId?: string;
+        error?: string;
+      }>;
+      
+      sidChatGetMessages?: (conversationId: string, limit?: number) => Promise<Array<{
+        id: string;
+        conversation_id: string;
+        role: 'user' | 'assistant';
+        content: string;
+        timestamp: string;
+        metadata?: string;
+      }>>;
+      
+      sidChatAddMessage?: (data: { 
+        conversationId: string; 
+        role: 'user' | 'assistant'; 
+        content: string;
+        metadata?: Record<string, any>;
+      }) => Promise<{ success: boolean; messageId?: string; error?: string }>;
+      
+      sidChatUpdateConversation?: (conversationId: string, updates: { title?: string; is_pinned?: boolean }) => Promise<{
+        success: boolean;
+        error?: string;
+      }>;
+      
+      sidChatDeleteConversation?: (conversationId: string) => Promise<{
+        success: boolean;
+        error?: string;
+      }>;
+      
+      sidChatClearMessages?: (conversationId: string) => Promise<{
+        success: boolean;
+        error?: string;
+      }>;
+      
+      sidChatClearAllHistory?: (profileId?: string) => Promise<{
+        success: boolean;
+        error?: string;
+      }>;
+
+      // Sid 2.0 Research Events
+      onSidResearchStart?: (callback: (data: { requestId: string; query: string }) => void) => (() => void);
+      onSidResearchProgress?: (callback: (data: { requestId: string; progress: number; stage: string; message?: string }) => void) => (() => void);
+      onSidResearchResult?: (callback: (data: { requestId: string; query: string; results: any[]; summary?: string; sources?: string[] }) => void) => (() => void);
+      onSidResearchError?: (callback: (data: { requestId: string; error: { code: string; message: string } }) => void) => (() => void);
+      
+      // Tool Calling Events (for multi-step agentic tool execution)
+      onSidToolCallStart?: (callback: (event: { id: string; toolName: string; parameters: Record<string, any>; status: string; timestamp: number; stepNumber?: number; totalSteps?: number }) => void) => (() => void);
+      onSidToolCallProgress?: (callback: (event: { id: string; toolName: string; status: string; stepNumber?: number; totalSteps?: number }) => void) => (() => void);
+      onSidToolCallComplete?: (callback: (event: { id: string; toolName?: string; result?: any; timestamp?: number }) => void) => (() => void);
+      onSidToolCallError?: (callback: (event: { id: string; toolName?: string; error: string; timestamp?: number }) => void) => (() => void);
+
+      // Voice Services - STT (Speech-to-Text)
+      voiceSttTranscribe?: (request: { audioData: ArrayBuffer; language?: string; prompt?: string }) => Promise<{
+        text: string;
+        language?: string;
+        duration?: number;
+        confidence?: number;
+      }>;
+      voiceSttStatus?: () => Promise<{ isInitialized: boolean; provider: string }>;
+
+      // Voice Services - TTS (Text-to-Speech)
+      voiceTtsGenerate?: (request: { text: string; config?: any }) => Promise<{ audioData: ArrayBuffer; format: string }>;
+      voiceTtsGenerateStreamStart?: (request: { text: string; provider?: string; voice?: string; speed?: number }) => Promise<{ requestId: string }>;
+      voiceTtsStatus?: () => Promise<{ isInitialized: boolean; providers: string[] }>;
+      voiceTtsGetVoices?: (provider?: string) => Promise<Array<{ id: string; name: string; provider: string; gender?: string }>>;
+
+      // Voice Services - TTS Events
+      onVoiceTtsStreamChunk?: (callback: (data: { chunk: string; sequence: number; isFirst: boolean; isLast: boolean }) => void) => (() => void);
+      onVoiceTtsStreamComplete?: (callback: () => void) => (() => void);
+      onVoiceTtsStreamError?: (callback: (data: { error: string }) => void) => (() => void);
+
+      // Voice Services - Realtime (Speech-to-Speech)
+      voiceRealtimeConnect?: (config?: {
+        voice?: 'alloy' | 'echo' | 'fable' | 'onyx' | 'nova' | 'shimmer';
+        instructions?: string;
+        temperature?: number;
+      }) => Promise<{ success: boolean }>;
+      voiceRealtimeDisconnect?: () => Promise<void>;
+      voiceRealtimeSendAudio?: (data: { audio: string }) => Promise<void>;
+      voiceRealtimeCommitAudio?: () => Promise<void>;
+      voiceRealtimeClearAudio?: () => Promise<void>;
+      voiceRealtimeInterrupt?: () => Promise<void>;
+      voiceRealtimeSendText?: (text: string) => Promise<void>;
+      voiceRealtimeStatus?: () => Promise<{ isConnected: boolean; isConnecting: boolean }>;
+
+      // Voice Services - Realtime Events
+      onVoiceRealtimeConnected?: (callback: () => void) => (() => void);
+      onVoiceRealtimeDisconnected?: (callback: () => void) => (() => void);
+      onVoiceRealtimeAudioDelta?: (callback: (data: { audio: string; responseId: string }) => void) => (() => void);
+      onVoiceRealtimeAudioDone?: (callback: () => void) => (() => void);
+      onVoiceRealtimeTranscript?: (callback: (data: { transcript: string; isFinal: boolean; role: 'user' | 'assistant' }) => void) => (() => void);
+      onVoiceRealtimeError?: (callback: (data: { error: string }) => void) => (() => void);
+
+      // Current URL
+      getCurrentUrl?: () => Promise<string>;
 
       // Chrome Extensions (Web Store)
       chromeExt?: {
@@ -313,7 +505,318 @@ declare global {
         // Listen for reload required (when extension is disabled)
         onReloadRequired: (callback: (data: { extensionId: string; extensionName: string; action: string }) => void) => (() => void);
       };
+
+      // ============= Music Visualizer =============
+      // Playback controls
+      musicControl?: (command: { action: string; tabId: string; time?: number; level?: number }) => Promise<boolean>;
+      musicPlay?: (tabId: string) => Promise<boolean>;
+      musicPause?: (tabId: string) => Promise<boolean>;
+      musicToggle?: (tabId: string) => Promise<boolean>;
+      musicNext?: (tabId: string) => Promise<boolean>;
+      musicPrevious?: (tabId: string) => Promise<boolean>;
+      musicSeek?: (tabId: string, time: number) => Promise<boolean>;
+      musicVolume?: (tabId: string, level: number) => Promise<boolean>;
+
+      // Vibrancy
+      toggleMusicVibrancy?: (tabId: string) => Promise<boolean>;
+      
+      // Visualization
+      setMusicVisualization?: (tabId: string, type: string) => Promise<boolean>;
+      
+      // State queries
+      getMusicState?: (tabId: string) => Promise<any>;
+      getAllMusicTabs?: () => Promise<any[]>;
+      getMusicVibrancy?: () => Promise<any>;
+      
+      // Desktop media (Spotify/Apple Music desktop apps)
+      activateDesktopMusicApp?: () => Promise<boolean>;
+      hideDesktopMusicTab?: (tabId: string) => Promise<boolean>;
+      
+      // Event listeners
+      onMusicStateUpdate?: (callback: (state: any) => void) => () => void;
+      onMusicAudioData?: (callback: (data: { tabId: string; audioData: any }) => void) => () => void;
+      onMusicTrackChanged?: (callback: (data: { tabId: string; track: any }) => void) => () => void;
+      onMusicPlaybackChanged?: (callback: (data: { tabId: string; playback: any }) => void) => () => void;
+      onMusicArtworkChanged?: (callback: (data: { tabId: string; artwork: any }) => void) => () => void;
+      onMusicColorsExtracted?: (callback: (data: { tabId: string; colors: any }) => void) => () => void;
+      onMusicVibrancyChanged?: (callback: (state: any) => void) => () => void;
+      onMusicTabRemoved?: (callback: (data: { tabId: string }) => void) => () => void;
+
+      // ============= Mini Player =============
+      // Open content in mini player
+      openInMiniPlayer?: (tabId: string) => Promise<string | null>;
+      openUrlInMiniPlayer?: (data: { url: string; title?: string; sourceTabId?: string }) => Promise<string>;
+      
+      // Mini player controls
+      miniPlayerClose?: () => Promise<void>;
+      miniPlayerShow?: () => Promise<void>;
+      miniPlayerHide?: () => Promise<void>;
+      miniPlayerToggle?: () => Promise<void>;
+      miniPlayerIsVisible?: () => Promise<boolean>;
+      
+      // Mini player tab management
+      miniPlayerAddTab?: (url: string) => Promise<string>;
+      miniPlayerCloseTab?: (tabId: string) => Promise<void>;
+      miniPlayerSwitchTab?: (tabId: string) => Promise<void>;
+      miniPlayerGetTabs?: () => Promise<Array<{ id: string; url: string; title: string; favicon: string; isActive: boolean }>>;
+      miniPlayerRestoreToTab?: (tabId?: string) => Promise<void>;
+      
+      // Mini player size modes
+      miniPlayerMinimize?: () => Promise<void>;
+      miniPlayerExpand?: () => Promise<void>;
+      miniPlayerRestore?: () => Promise<void>;
+      miniPlayerToggleSize?: () => Promise<void>;
+      
+      // Mini player state
+      miniPlayerGetState?: () => Promise<{
+        isVisible: boolean;
+        position: { x: number; y: number };
+        size: { width: number; height: number };
+        sizeMode: 'normal' | 'minimized' | 'expanded';
+        vibrancyColor: string;
+        tabs: Array<{ id: string; url: string; title: string; favicon: string; isActive: boolean }>;
+      }>;
+      
+      // Mini player event listeners
+      onMiniPlayerTabsUpdated?: (callback: (tabs: any[]) => void) => () => void;
+      onMiniPlayerVibrancyUpdate?: (callback: (color: { hex: string; rgb: string }) => void) => () => void;
+      onMiniPlayerStateChanged?: (callback: (state: any) => void) => () => void;
+      onMiniPlayerOpenRequest?: (callback: (data: { url: string; title: string }) => void) => () => void;
+      onGetSearchUrlForQuery?: (callback: (data: { query: string; openInNewTab?: boolean; openInMiniPlayer?: boolean }) => void) => () => void;
+      
+      // ==================== CLEANSE ====================
+      
+      // Start cleanse process
+      cleanseStart?: (tabId: string) => Promise<{ sessionId: string; status: 'started' | 'error'; error?: string }>;
+      
+      // Get cleanse progress
+      cleanseGetProgress?: (sessionId: string) => Promise<{ sessionId: string; stage: string; progress: number; message: string } | null>;
+      
+      // Get cleansed document
+      cleanseGetDocument?: (sessionId: string) => Promise<{ document: CleanseDocument | null; error?: string }>;
+      
+      // Ask question about document
+      cleanseAsk?: (request: { sessionId: string; question: string }) => Promise<void>;
+      
+      // Cancel ongoing cleanse
+      cleanseCancel?: (sessionId: string) => Promise<{ success: boolean }>;
+      
+      // Copy document content
+      cleanseCopy?: (sessionId: string, format: 'markdown' | 'html' | 'text') => Promise<{ success: boolean; content?: string; error?: string }>;
+      
+      // Get session
+      cleanseGetSession?: (sessionId: string) => Promise<CleanseSession | null>;
+      
+      // Get session for tab
+      cleanseGetSessionForTab?: (tabId: string) => Promise<CleanseSession | null>;
+      
+      // Check if URL is a search engine page
+      cleanseIsSearchPage?: (url: string) => Promise<boolean>;
+      
+      // Get cached cleanse document for URL
+      cleanseGetCached?: (url: string) => Promise<CleanseDocument | null>;
+      
+      // Clear cleanse session for a tab (on domain change)
+      cleanseClearForTab?: (tabId: string) => Promise<{ success: boolean }>;
+      
+      // Event listeners
+      onCleanseProgress?: (callback: (data: { sessionId: string; stage: string; progress: number; message: string }) => void) => () => void;
+      onCleanseAnswerChunk?: (callback: (data: { sessionId: string; chunk: string; done: boolean; citations?: CleanseCitation[] }) => void) => () => void;
+      
+      // ==================== SID 2.0 MEMORY ====================
+      // Persistent memory for voice assistant - remembers all conversations and browser activity
+      
+      // Initialize memory service
+      memoryInitialize?: () => Promise<MemoryIPCResponse>;
+      
+      // Conversation memory
+      memoryStoreMessage?: (message: Omit<ConversationMemory, 'id'>) => Promise<MemoryIPCResponse>;
+      memoryGetSessionHistory?: (sessionId: string, limit?: number) => Promise<MemoryIPCResponse>;
+      memoryGetRecentMessages?: (limit?: number) => Promise<MemoryIPCResponse>;
+      memorySearchConversations?: (query: string, options?: { limit?: number; timeRange?: { start?: number; end?: number } }) => Promise<MemoryIPCResponse>;
+      memoryGetByTopic?: (topic: string, limit?: number) => Promise<MemoryIPCResponse>;
+      
+      // Semantic memory (user facts)
+      memoryStoreFact?: (fact: { category: string; fact: string; confidence: number; sourceIds: string[] }) => Promise<MemoryIPCResponse>;
+      memoryGetFactsByCategory?: (category: string) => Promise<MemoryIPCResponse>;
+      memoryGetAllFacts?: (minConfidence?: number) => Promise<MemoryIPCResponse>;
+      
+      // Browser memory
+      memoryStoreBrowserActivity?: (activity: Omit<BrowserMemory, 'id'>) => Promise<MemoryIPCResponse>;
+      memoryGetBrowserHistory?: (limit?: number) => Promise<MemoryIPCResponse>;
+      memoryGetFrequentSites?: (limit?: number) => Promise<MemoryIPCResponse>;
+      memorySearchBrowserHistory?: (query: string, limit?: number) => Promise<MemoryIPCResponse>;
+      memoryStoreSearchQuery?: (query: string) => Promise<MemoryIPCResponse>;
+      memoryGetRecentSearches?: (limit?: number) => Promise<MemoryIPCResponse>;
+      
+      // Context building for AI
+      memoryBuildContext?: (options?: { currentQuery?: string; sessionId?: string; maxTokens?: number; includeUserFacts?: boolean; includeBrowserHistory?: boolean }) => Promise<MemoryIPCResponse>;
+      memoryGetContextPrompt?: (options?: { currentQuery?: string; sessionId?: string; maxTokens?: number }) => Promise<MemoryIPCResponse>;
+      memoryGetBrowserState?: () => Promise<MemoryIPCResponse>;
+      
+      // Memory management
+      memoryGetStats?: () => Promise<MemoryIPCResponse>;
+      memoryClearAll?: () => Promise<MemoryIPCResponse>;
+      memoryClearConversations?: () => Promise<MemoryIPCResponse>;
+      memoryClearBrowser?: () => Promise<MemoryIPCResponse>;
+      memoryExport?: () => Promise<MemoryIPCResponse>;
+      
+      // Memory event listeners
+      onMemoryMessageStored?: (callback: (message: ConversationMemory) => void) => () => void;
+      onMemoryFactStored?: (callback: (fact: SemanticMemory) => void) => () => void;
+      onMemoriesCleared?: (callback: () => void) => () => void;
+      
+      // ============= Browser Automation (AI-powered) =============
+      // Execute a browser action using natural language
+      autoAct?: (params: { 
+        instruction: string; 
+        tabId?: string; 
+        waitForNavigation?: boolean; 
+        timeout?: number;
+      }) => Promise<{
+        success: boolean;
+        action?: string;
+        element?: { selector: string; tagName: string; text?: string };
+        error?: string;
+      }>;
+      
+      // Extract structured data from the page using natural language
+      autoExtract?: (params: { 
+        instruction: string; 
+        schema?: any; 
+        tabId?: string;
+      }) => Promise<{
+        success: boolean;
+        data?: any;
+        error?: string;
+      }>;
+      
+      // Discover interactive elements on the page
+      autoObserve?: (params?: { 
+        instruction?: string; 
+        tabId?: string; 
+        maxElements?: number;
+      }) => Promise<{
+        success: boolean;
+        elements?: Array<{
+          type: string;
+          text?: string;
+          selector: string;
+          role?: string;
+        }>;
+        suggestedActions?: Array<{
+          action: string;
+          description: string;
+          confidence: number;
+        }>;
+        error?: string;
+      }>;
+      
+      // Execute a multi-step task using AI planning
+      autoExecuteTask?: (params: { 
+        goal: string; 
+        tabId?: string; 
+        maxSteps?: number;
+      }) => Promise<{
+        success: boolean;
+        taskId?: string;
+        goal?: string;
+        status?: string;
+        totalSteps?: number;
+        completedSteps?: number;
+        steps?: Array<{
+          instruction: string;
+          status: string;
+          error?: string;
+        }>;
+        duration?: number;
+        error?: string;
+      }>;
+      
+      // Cancel an automation task
+      autoCancelTask?: (taskId: string) => Promise<{ success: boolean; error?: string }>;
+      
+      // Get automation service status
+      autoStatus?: () => Promise<{ isAvailable: boolean; hasAI: boolean; activeTasks: number }>;
+      
+      // Automation events
+      onAutomationProgress?: (callback: (data: { 
+        taskId: string; 
+        step: number; 
+        totalSteps: number; 
+        instruction: string; 
+        status: string;
+      }) => void) => () => void;
+      onAutomationComplete?: (callback: (data: { 
+        taskId: string; 
+        success: boolean; 
+        results: any[];
+      }) => void) => () => void;
+      onAutomationError?: (callback: (data: { 
+        taskId: string; 
+        error: string; 
+        step?: any;
+      }) => void) => () => void;
     };
+  }
+  
+  // Cleanse types
+  interface CleanseDocument {
+    id: string;
+    title: string;
+    summary: string;
+    readTime: number;
+    content: CleanseContentBlock[];
+    sourceMap: CleanseSourceReference[];
+    topics: string[];
+    metadata: {
+      url: string;
+      domain: string;
+      extractedAt: number;
+      wordCount: number;
+      language: string;
+    };
+  }
+  
+  interface CleanseContentBlock {
+    id: string;
+    type: 'heading' | 'paragraph' | 'image' | 'video' | 'quote' | 'list' | 'code';
+    content: string | { src: string; alt?: string; caption?: string };
+    level?: number;
+    sourceRef: string;
+  }
+  
+  interface CleanseSourceReference {
+    id: string;
+    originalText: string;
+    location: string;
+  }
+  
+  interface CleanseCitation {
+    refId: string;
+    quote: string;
+    relevance: number;
+  }
+  
+  interface CleanseSession {
+    id: string;
+    tabId: string;
+    url: string;
+    stage: 'idle' | 'capturing' | 'extracting' | 'restructuring' | 'complete' | 'error';
+    progress: number;
+    document: CleanseDocument | null;
+    messages: CleanseQAMessage[];
+    error?: string;
+    createdAt?: number;
+    updatedAt?: number;
+  }
+  
+  interface CleanseQAMessage {
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    citations?: CleanseCitation[];
+    timestamp: number;
   }
 
   // Built-in Extension type
@@ -408,6 +911,118 @@ declare global {
     name: string;
     slug: string;
     iconUrl?: string;
+  }
+
+  // ==================== SID 2.0 MEMORY TYPES ====================
+  
+  interface ConversationMemory {
+    id: string;
+    sessionId: string;
+    timestamp: number;
+    role: 'user' | 'assistant' | 'system';
+    content: string;
+    topics: string[];
+    sentiment: 'positive' | 'negative' | 'neutral';
+    importance: number;
+    browserContext?: {
+      activeUrl?: string;
+      activeTitle?: string;
+      tabCount?: number;
+    };
+    tokenCount: number;
+    metadata?: Record<string, any>;
+  }
+
+  interface SemanticMemory {
+    id: string;
+    category: string;
+    fact: string;
+    confidence: number;
+    sourceIds: string[];
+    createdAt: number;
+    updatedAt: number;
+    confirmations: number;
+  }
+
+  interface BrowserMemory {
+    id: string;
+    type: 'history' | 'bookmark' | 'tab_session' | 'download' | 'search';
+    url?: string;
+    title?: string;
+    content?: string;
+    timestamp: number;
+    visitCount?: number;
+    duration?: number;
+    metadata?: Record<string, any>;
+  }
+
+  interface MemoryContext {
+    recentMessages: ConversationMemory[];
+    relevantPastConversations: ConversationMemory[];
+    userFacts: SemanticMemory[];
+    browserHistory: BrowserMemory[];
+    currentBrowserState?: {
+      tabs: Array<{ url: string; title: string; isActive: boolean }>;
+      recentSearches: string[];
+      frequentSites: Array<{ url: string; visitCount: number }>;
+    };
+    totalTokens: number;
+  }
+
+  interface MemoryStats {
+    totalConversations: number;
+    totalMessages: number;
+    totalSemanticFacts: number;
+    totalBrowserEntries: number;
+    oldestMemory: number | null;
+    newestMemory: number | null;
+    storageSize: number;
+  }
+
+  interface BrowserState {
+    tabs: Array<{
+      id: number;
+      url: string;
+      title: string;
+      isActive: boolean;
+      isPinned: boolean;
+      lastAccessed: number;
+      favicon?: string;
+      groupId?: string;
+      groupName?: string;
+    }>;
+    activeTab: {
+      id: number;
+      url: string;
+      title: string;
+      isActive: boolean;
+      isPinned: boolean;
+      lastAccessed: number;
+    } | null;
+    sessions: Array<{
+      id: string;
+      name: string;
+      tabCount: number;
+      createdAt: number;
+      lastAccessed: number;
+      tags?: string[];
+    }>;
+    recentHistory: BrowserMemory[];
+    patterns: {
+      topDomains: Array<{ domain: string; visits: number; avgDuration: number }>;
+      peakHours: number[];
+      commonSearches: string[];
+      frequentGroups: string[];
+      avgTabCount: number;
+    };
+    focusLockActive: boolean;
+    timestamp: number;
+  }
+
+  interface MemoryIPCResponse {
+    success: boolean;
+    data?: any;
+    error?: string;
   }
 }
 

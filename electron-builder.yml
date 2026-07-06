@@ -2,6 +2,11 @@ appId: com.lockin.browser
 productName: Lockin Browser
 copyright: Copyright © 2024 Lockin Browser Team
 
+# Use castlabs Electron with Widevine DRM support
+electronDownload:
+  mirror: https://github.com/castlabs/electron-releases/releases/download/
+  customDir: v37.10.3+wvcus
+
 # Use asar archive for faster loading and smaller size
 asar: true
 asarUnpack:
@@ -56,6 +61,42 @@ mac:
   # Performance: Enable native modules optimization
   electronLanguages:
     - en
+  # Register as a browser - handles http/https URLs and HTML files
+  extendInfo:
+    # URL handlers for http/https - makes it a browser
+    CFBundleURLTypes:
+      - CFBundleURLName: "HTTP URL"
+        CFBundleURLSchemes:
+          - http
+        LSHandlerRank: Default
+      - CFBundleURLName: "HTTPS URL"
+        CFBundleURLSchemes:
+          - https
+        LSHandlerRank: Default
+      - CFBundleURLName: "Lockin Protocol"
+        CFBundleURLSchemes:
+          - lockin
+        LSHandlerRank: Owner
+    # Document types - handle HTML files (required for browser recognition)
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: "HTML Document"
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Default
+        LSItemContentTypes:
+          - public.html
+          - public.xhtml
+      - CFBundleTypeName: "Web Archive"
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Default
+        LSItemContentTypes:
+          - com.apple.webarchive
+      - CFBundleTypeName: "URL"
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Default
+        LSItemContentTypes:
+          - public.url
+    NSAppTransportSecurity:
+      NSAllowsArbitraryLoads: true
 
 dmg:
   background: assets/dmg-background.png

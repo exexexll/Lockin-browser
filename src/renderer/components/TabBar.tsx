@@ -1,6 +1,8 @@
 import React, { useRef, useState, useCallback, useEffect, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Plus, Globe, Loader2, ExternalLink, FolderPlus, ChevronRight, ChevronDown, MoreHorizontal, Eye, EyeOff, Trash2, Palette, Sparkles, MoreVertical, XCircle, Copy, Focus, Shrink } from 'lucide-react';
+import { MusicTabIndicator } from './MusicVisualizer/MusicTabIndicator';
+import { useMusicVisualizer } from '../hooks/useMusicVisualizer';
 
 const TOP_BAR_HEIGHT = 90;
 
@@ -11,6 +13,7 @@ interface Tab {
   favicon: string;
   isLoading: boolean;
   isActive: boolean;
+  isDesktopMusic?: boolean; // Desktop media source (Spotify/Apple Music app)
 }
 
 interface TabAlbum {
@@ -61,6 +64,7 @@ const TabItem = memo(({
   onClick,
   onClose,
   onContextMenu,
+  musicInfo,
 }: {
   tab: Tab;
   isActive: boolean;
@@ -77,13 +81,27 @@ const TabItem = memo(({
   onClick: () => void;
   onClose: (e: React.MouseEvent) => void;
   onContextMenu: (e: React.MouseEvent) => void;
+  musicInfo?: {
+    isMusic: boolean;
+    isPlaying: boolean;
+    artworkUrl?: string;
+    primaryColor?: string;
+    onPrevious: () => void;
+    onNext: () => void;
+    onToggle: () => void;
+  };
 }) => {
+  // Music tabs need more minimum width to show controls
+  const isMusic = musicInfo?.isMusic;
+  const minWidthForTab = inAlbum ? 120 : (isMusic ? 100 : 48);
+  
   return (
     <div
       className="flex-shrink-0 relative cursor-grab active:cursor-grabbing"
+      data-tab-id={tab.id}
       style={{ 
-        width, 
-        minWidth: inAlbum ? 120 : 48, 
+        width: Math.max(width, minWidthForTab), 
+        minWidth: minWidthForTab, 
         userSelect: 'none',
         opacity: isDragged ? 0.5 : 1,
         transition: 'opacity 150ms ease, width 200ms ease',
@@ -104,7 +122,7 @@ const TabItem = memo(({
         }`}
         style={{
           ...(inAlbum && albumColor ? { borderLeft: `3px solid ${albumColor}` } : {}),
-          transition: 'background-color 150ms ease',
+          transition: 'background-color 0.6s ease-out',
         }}
       >
         {/* Active tab indicator */}
@@ -112,27 +130,40 @@ const TabItem = memo(({
           <div className="absolute inset-0 bg-[#1a1a24] rounded-t-lg" style={{ zIndex: -1 }} />
         )}
         
-        {/* Favicon */}
-        <div className="w-4 h-4 flex-shrink-0 pointer-events-none">
-          {tab.isLoading ? (
-            <Loader2 className="w-4 h-4 text-indigo-400 loading-spinner" />
-          ) : tab.url?.startsWith('lockin://research') ? (
-            <Sparkles className="w-4 h-4 text-purple-400" />
-          ) : tab.favicon && !tab.favicon.startsWith('✨') ? (
-            <img 
-              src={tab.favicon} 
-              alt="" 
-              className="w-4 h-4 rounded"
-              loading="lazy"
-              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-            />
-          ) : (
-            <Globe className="w-4 h-4 text-white/40" />
-          )}
-        </div>
+        {/* Music indicator OR Favicon */}
+        {musicInfo?.isMusic ? (
+          <MusicTabIndicator
+            tabId={tab.id}
+            artworkUrl={musicInfo.artworkUrl}
+            isPlaying={musicInfo.isPlaying}
+            primaryColor={musicInfo.primaryColor}
+            onPrevious={musicInfo.onPrevious}
+            onNext={musicInfo.onNext}
+            onToggle={musicInfo.onToggle}
+            compact={!showTitle}
+          />
+        ) : (
+          <div className="w-4 h-4 flex-shrink-0 pointer-events-none">
+            {tab.isLoading ? (
+              <Loader2 className="w-4 h-4 text-indigo-400 loading-spinner" />
+            ) : tab.url?.startsWith('lockin://research') ? (
+              <Sparkles className="w-4 h-4 text-purple-400" />
+            ) : tab.favicon && !tab.favicon.startsWith('✨') ? (
+              <img 
+                src={tab.favicon} 
+                alt="" 
+                className="w-4 h-4 rounded"
+                loading="lazy"
+                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+              />
+            ) : (
+              <Globe className="w-4 h-4 text-white/40" />
+            )}
+          </div>
+        )}
 
-        {/* Title */}
-        {showTitle && (
+        {/* Title - only show if not a music tab with indicator taking space */}
+        {showTitle && !musicInfo?.isMusic && (
           <span 
             className={`flex-1 text-xs truncate pointer-events-none ${isActive ? 'text-white' : 'text-white/60'}`}
             style={{ transition: 'color 150ms ease' }}
@@ -140,8 +171,28 @@ const TabItem = memo(({
             {tab.title || 'New Tab'}
           </span>
         )}
+        
+        {/* Music tab title - truncated more aggressively */}
+        {showTitle && musicInfo?.isMusic && (
+          <span 
+            className={`flex-1 text-xs truncate pointer-events-none max-w-[60px] ${isActive ? 'text-white' : 'text-white/60'}`}
+            style={{ transition: 'color 150ms ease' }}
+          >
+            {tab.title || 'Music'}
+          </span>
+        )}
 
-        {/* Close button */}
+        {/* Desktop App Indicator Badge */}
+        {tab.isDesktopMusic && (
+          <span 
+            className="px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide rounded bg-emerald-500/20 text-emerald-400 flex-shrink-0"
+            title="Playing from desktop app"
+          >
+            App
+          </span>
+        )}
+
+        {/* Close button - shown for all tabs including desktop music */}
         <button
           onClick={onClose}
           onMouseDown={(e) => e.stopPropagation()}
@@ -153,6 +204,7 @@ const TabItem = memo(({
                 : 'opacity-0 group-hover:opacity-60 hover:!opacity-100 hover:bg-white/15'
           }`}
           style={{ transition: 'opacity 150ms ease, background-color 100ms ease, transform 100ms ease' }}
+          title={tab.isDesktopMusic ? 'Hide this tab (app will keep playing)' : 'Close tab'}
         >
           <X className="w-3 h-3" />
         </button>
@@ -213,6 +265,62 @@ const TabBar: React.FC<TabBarProps> = ({
     detachExecuted: boolean;
   }>({ tabId: null, isOut: false, handled: false, detachExecuted: false });
 
+  // Music visualizer hook - to show music controls in tabs
+  const { 
+    musicTabs, 
+    toggle: toggleMusic,
+    next: nextTrack,
+    previous: prevTrack,
+    getTabById,
+    vibrancy,
+    activeTab: activeMusicTab
+  } = useMusicVisualizer();
+  
+  // Track previous color for smooth transition animation
+  const [glowAnimation, setGlowAnimation] = useState(false);
+  const prevColorRef = useRef<string | null>(null);
+  
+  // Trigger glow animation when vibrancy color changes (song switch)
+  useEffect(() => {
+    const currentColor = vibrancy.isActive 
+      ? vibrancy.colors?.vibrant 
+      : activeMusicTab?.artwork?.colors?.vibrant;
+    
+    if (currentColor && prevColorRef.current && currentColor !== prevColorRef.current) {
+      // Color changed - trigger glow animation
+      setGlowAnimation(true);
+      const timer = setTimeout(() => setGlowAnimation(false), 800);
+      return () => clearTimeout(timer);
+    }
+    prevColorRef.current = currentColor || null;
+  }, [vibrancy.isActive, vibrancy.colors?.vibrant, activeMusicTab?.artwork?.colors?.vibrant]);
+
+  // Helper to get music info for a tab
+  // Depends on musicTabs to ensure re-renders when colors change
+  const getMusicInfo = useCallback((tabId: string) => {
+    const musicTab = getTabById(tabId);
+    if (!musicTab) return undefined;
+    
+    return {
+      isMusic: true,
+      isPlaying: musicTab.playback?.isPlaying ?? false,
+      artworkUrl: musicTab.artwork?.url,
+      primaryColor: musicTab.artwork?.colors?.vibrant || '#6366f1',
+      onPrevious: () => {
+        console.log('[TabBar] Previous track for tab:', tabId);
+        prevTrack(tabId);
+      },
+      onNext: () => {
+        console.log('[TabBar] Next track for tab:', tabId);
+        nextTrack(tabId);
+      },
+      onToggle: () => {
+        console.log('[TabBar] Toggle for tab:', tabId);
+        toggleMusic(tabId);
+      },
+    };
+  }, [getTabById, prevTrack, nextTrack, toggleMusic, musicTabs]);
+
   // Load albums
   useEffect(() => {
     loadAlbums();
@@ -245,9 +353,16 @@ const TabBar: React.FC<TabBarProps> = ({
     return () => unsubscribe?.();
   }, [contextMenuTarget]);
 
-  const openCreateAlbumModal = useCallback(() => {
+  // Track if we're creating album for a specific tab or standalone
+  const [createAlbumForTab, setCreateAlbumForTab] = useState<string | null>(null);
+
+  const openCreateAlbumModal = useCallback((forTabId?: string) => {
     const activeTab = tabs.find(t => t.isActive);
     const hasRealPage = activeTab?.url && !activeTab.url.startsWith('lockin://') && !activeTab.url.startsWith('data:');
+    
+    // Set which tab (if any) to add to the new album
+    setCreateAlbumForTab(forTabId || null);
+    
     if (hasRealPage && window.lockin?.injectCreateAlbumModal) {
       window.lockin.injectCreateAlbumModal(ALBUM_COLORS);
     } else {
@@ -367,11 +482,11 @@ const TabBar: React.FC<TabBarProps> = ({
 
   const getTabWidth = useCallback((isInExpandedAlbum: boolean = false) => {
     const maxWidth = 200;
-    const minWidth = 48;
+    const minWidth = 60; // Increased from 48 to accommodate music tabs
     const albumHeaderWidth = 120;
     
     if (tabs.length === 0) return maxWidth;
-    
+
     const albumHeadersWidth = visibleAlbums.length * albumHeaderWidth;
     const availableWidth = containerWidth - albumHeadersWidth - 40;
     
@@ -417,7 +532,7 @@ const TabBar: React.FC<TabBarProps> = ({
   }, [tabs, onDetachTab]);
 
   // Context menu handler
-  const handleContextMenu = useCallback((e: React.MouseEvent, type: 'tab' | 'album' | 'empty', id?: string) => {
+  const handleContextMenu = useCallback(async (e: React.MouseEvent, type: 'tab' | 'album' | 'empty', id?: string) => {
     e.preventDefault();
     e.stopPropagation();
     
@@ -431,10 +546,27 @@ const TabBar: React.FC<TabBarProps> = ({
     const menuY = TOP_BAR_HEIGHT + 4;
     setContextMenuPos({ x: menuX, y: menuY });
     
+    // CRITICAL: Fetch fresh albums to ensure context menu has latest data
+    let currentAlbums: TabAlbum[] = [];
+    try {
+      const freshAlbums = await window.lockin?.getTabAlbums?.();
+      console.log('[TabBar] Fresh albums for context menu:', freshAlbums?.length, freshAlbums);
+      if (freshAlbums && Array.isArray(freshAlbums) && freshAlbums.length > 0) {
+        currentAlbums = freshAlbums;
+        setAlbums(freshAlbums);
+      } else if (albums.length > 0) {
+        // Fall back to existing albums if fresh fetch returned empty
+        currentAlbums = albums;
+      }
+    } catch (err) {
+      console.error('[TabBar] Failed to fetch albums:', err);
+      currentAlbums = albums; // Fall back to existing
+    }
+    
     const items: Array<{ label: string; action: string; icon?: string }> = [];
     
     if (type === 'album' && id) {
-      const album = albums.find(a => a.id === id);
+      const album = currentAlbums.find(a => a.id === id);
       if (album) {
         const albumTabs = getAlbumTabs(album.id);
         items.push({ label: album.isVisible ? 'Hide from tab bar' : 'Show in tab bar', action: `toggle-album:${id}`, icon: '👁' });
@@ -451,15 +583,23 @@ const TabBar: React.FC<TabBarProps> = ({
     } else if (type === 'tab' && id) {
       items.push({ label: 'Close tab', action: `close-tab:${id}`, icon: '✕' });
       items.push({ label: 'Duplicate tab', action: `duplicate:${id}`, icon: '📋' });
+      items.push({ label: 'Open in Mini Player', action: `mini-player:${id}`, icon: '🎬' });
       items.push({ label: '---', action: '' });
       items.push({ label: 'Close tabs to the left', action: `close-left:${id}`, icon: '◀' });
       items.push({ label: 'Close tabs to the right', action: `close-right:${id}`, icon: '▶' });
       items.push({ label: 'Close other tabs', action: 'close-others', icon: '✕' });
       items.push({ label: '---', action: '' });
       
-      if (albums.length > 0) {
-        albums.forEach(album => {
-          items.push({ label: `Add to ${album.name}`, action: `add-to-album:${album.id}`, icon: '📁' });
+      // Use fresh albums data for "Add to album" options
+      console.log('[TabBar] Building context menu with', currentAlbums.length, 'albums');
+      if (currentAlbums.length > 0) {
+        currentAlbums.forEach(album => {
+          console.log('[TabBar] Adding album option:', album.name, album.id);
+          items.push({ 
+            label: `Add to "${album.name}"`, 
+            action: `add-to-album:${album.id}`, 
+            icon: '📁' 
+          });
         });
         items.push({ label: '---', action: '' });
       }
@@ -536,15 +676,20 @@ const TabBar: React.FC<TabBarProps> = ({
         createdBy: 'user',
       });
       
-      if (album && contextMenuTarget?.type === 'tab' && contextMenuTarget.id) {
-          await window.lockin?.addTabToAlbum?.(album.id, contextMenuTarget.id);
-        }
-        await loadAlbums();
-    } catch (e) {}
+      // Only add tab to album if we explicitly set one
+      if (album && createAlbumForTab) {
+        await window.lockin?.addTabToAlbum?.(album.id, createAlbumForTab);
+      }
+      await loadAlbums();
+    } catch (e) {
+      console.error('[TabBar] Failed to create album:', e);
+    }
     
+    // Reset all state
     setShowCreateAlbum(false);
     setNewAlbumName('');
     setSelectedColor(ALBUM_COLORS[8]);
+    setCreateAlbumForTab(null);
     setContextMenuTarget(null);
   };
 
@@ -575,12 +720,15 @@ const TabBar: React.FC<TabBarProps> = ({
   };
 
   const handleDeleteAlbum = async (albumId: string) => {
-    if (!confirm('Delete this album? Tabs will be ungrouped but not closed.')) return;
-    
+    // Note: Deleting an album only ungroups tabs, it doesn't close them
     try {
+      console.log('[TabBar] Deleting album:', albumId);
       await window.lockin?.deleteTabAlbum?.(albumId);
+      console.log('[TabBar] Album deleted, reloading albums');
       await loadAlbums();
-    } catch (e) {}
+    } catch (e) {
+      console.error('[TabBar] Failed to delete album:', e);
+    }
     setShowAlbumMenu(null);
   };
 
@@ -639,6 +787,9 @@ const TabBar: React.FC<TabBarProps> = ({
         handleCloseTab(action.replace('close-tab:', ''));
       } else if (action.startsWith('duplicate:')) {
         handleDuplicateTab(action.replace('duplicate:', ''));
+      } else if (action.startsWith('mini-player:')) {
+        const tabId = action.replace('mini-player:', '');
+        window.lockin?.openInMiniPlayer?.(tabId);
       } else if (action.startsWith('close-left:')) {
         handleCloseTabsToLeft(action.replace('close-left:', ''));
       } else if (action.startsWith('close-right:')) {
@@ -648,7 +799,8 @@ const TabBar: React.FC<TabBarProps> = ({
       } else if (action === 'close-all') {
         handleCloseAllTabs();
       } else if (action === 'create-album') {
-        openCreateAlbumModal();
+        // Pass the tab ID if we're creating from a tab's context menu
+        openCreateAlbumModal(contextMenuTarget?.type === 'tab' ? contextMenuTarget.id : undefined);
       } else if (action.startsWith('toggle-album:')) {
         handleToggleAlbumVisibility(action.replace('toggle-album:', ''));
       } else if (action.startsWith('delete-album:')) {
@@ -660,8 +812,15 @@ const TabBar: React.FC<TabBarProps> = ({
       } else if (action.startsWith('close-albums-right:')) {
         handleCloseAlbumsToRight(action.replace('close-albums-right:', ''));
       } else if (action.startsWith('add-to-album:') && contextMenuTarget?.id) {
-        await window.lockin?.addTabToAlbum?.(action.replace('add-to-album:', ''), contextMenuTarget.id);
-          loadAlbums();
+        const albumId = action.replace('add-to-album:', '');
+        console.log('[TabBar] Adding tab', contextMenuTarget.id, 'to album', albumId);
+        try {
+          await window.lockin?.addTabToAlbum?.(albumId, contextMenuTarget.id);
+          console.log('[TabBar] Successfully added tab to album');
+          await loadAlbums();
+        } catch (err) {
+          console.error('[TabBar] Failed to add tab to album:', err);
+        }
       }
       
       setShowContextMenu(false);
@@ -680,13 +839,28 @@ const TabBar: React.FC<TabBarProps> = ({
     
     const target = e.currentTarget as HTMLElement;
     e.dataTransfer.setDragImage(target, target.offsetWidth / 2, target.offsetHeight / 2);
-    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.effectAllowed = 'move'; // MOVE not copy - prevents plus sign cursor
+    
+    // Set tab ID for internal reordering
+    const tab = tabs.find(t => t.id === tabId);
     e.dataTransfer.setData('text/plain', tabId);
-  }, []);
+    if (tab) {
+      e.dataTransfer.setData('application/x-lockin-tab', JSON.stringify({
+        id: tabId,
+        url: tab.url,
+        title: tab.title,
+        favicon: tab.favicon,
+        source: 'main-browser'
+      }));
+    }
+  }, [tabs]);
 
   const onDragOverTab = useCallback((e: React.DragEvent, tabId: string) => {
     e.preventDefault();
     e.stopPropagation();
+    
+    // CRITICAL: Set dropEffect to 'move' to show move cursor (not plus sign)
+    e.dataTransfer.dropEffect = 'move';
     
     if (dragRef.current.tabId && tabId !== dragRef.current.tabId) {
       setDragOverTabId(tabId);
@@ -704,6 +878,9 @@ const TabBar: React.FC<TabBarProps> = ({
   const onDragOverAlbum = useCallback((e: React.DragEvent, albumId: string) => {
     e.preventDefault();
     e.stopPropagation();
+    
+    // CRITICAL: Set dropEffect to 'move' to show move cursor (not plus sign)
+    e.dataTransfer.dropEffect = 'move';
     
     if (dragRef.current.tabId) {
       setDragOverAlbumId(albumId);
@@ -727,22 +904,65 @@ const TabBar: React.FC<TabBarProps> = ({
     e.preventDefault();
     e.stopPropagation();
     
+    // FIRST: Check if this is a same-window drag (dragRef.current.tabId is set)
+    // This takes priority over external tab data since we set both for all drags
     const { tabId: draggedId, isOut } = dragRef.current;
-    dragRef.current.handled = true;
     
-    if (!draggedId || draggedId === targetTabId || isOut) {
+    if (draggedId) {
+      // If dragging outside tab bar, DON'T mark as handled - let handleDocDragEnd handle detach
+      if (isOut) {
+        // Don't reset here - let dragEnd handle the detach
+        return;
+      }
+      
+      // Same-window reorder (not dragging out)
+      dragRef.current.handled = true;
+      
+      if (draggedId === targetTabId) {
+        resetDrag();
+        return;
+      }
+
+      const currentIndex = tabs.findIndex(t => t.id === draggedId);
+      const targetIndex = tabs.findIndex(t => t.id === targetTabId);
+      
+      if (currentIndex !== -1 && targetIndex !== -1 && onReorderTabs) {
+        const newTabIds = tabs.map(t => t.id);
+        newTabIds.splice(currentIndex, 1);
+        newTabIds.splice(targetIndex, 0, draggedId);
+        onReorderTabs(newTabIds);
+      }
+      
       resetDrag();
       return;
     }
-
-    const currentIndex = tabs.findIndex(t => t.id === draggedId);
-    const targetIndex = tabs.findIndex(t => t.id === targetTabId);
     
-    if (currentIndex !== -1 && targetIndex !== -1 && onReorderTabs) {
-      const newTabIds = tabs.map(t => t.id);
-      newTabIds.splice(currentIndex, 1);
-      newTabIds.splice(targetIndex, 0, draggedId);
-      onReorderTabs(newTabIds);
+    // SECOND: Check for external tab drop (from mini player or another browser window)
+    // Only reaches here if dragRef.current.tabId is NOT set (external drag)
+    const externalTabData = e.dataTransfer?.getData('application/x-lockin-tab');
+    if (externalTabData) {
+      try {
+        const tabData = JSON.parse(externalTabData);
+        console.log('[TabBar] External tab dropped on tab:', targetTabId, tabData);
+        
+        if (tabData.url && tabData.source !== 'main-browser') {
+          dragRef.current.handled = true;
+          
+          // Insert AFTER the target tab
+          window.lockin?.createTab?.(tabData.url, undefined, targetTabId);
+          
+          // Close the tab in source
+          if (tabData.source === 'mini-player') {
+            console.log('[TabBar] Closing mini player tab:', tabData.id);
+            window.lockin?.miniPlayerCloseTab?.(tabData.id);
+          }
+          
+          resetDrag();
+          return;
+        }
+      } catch (err) {
+        console.log('[TabBar] Failed to parse external tab data:', err);
+      }
     }
     
     resetDrag();
@@ -751,11 +971,15 @@ const TabBar: React.FC<TabBarProps> = ({
   // Document drag handlers
   useEffect(() => {
     const handleDocDragOver = (e: DragEvent) => {
-      if (!dragRef.current.tabId) return;
+      // Accept drops from external sources (mini player)
+      const hasExternalTab = e.dataTransfer?.types.includes('application/x-lockin-tab');
+      
+      if (!dragRef.current.tabId && !hasExternalTab) return;
       e.preventDefault();
+      // Always show 'move' cursor for internal drags
       e.dataTransfer!.dropEffect = 'move';
       
-      if (tabBarRef.current) {
+      if (tabBarRef.current && dragRef.current.tabId) {
         const rect = tabBarRef.current.getBoundingClientRect();
         const isOut = e.clientY > rect.bottom + 50 || e.clientY < rect.top - 50;
         dragRef.current.isOut = isOut;
@@ -764,28 +988,138 @@ const TabBar: React.FC<TabBarProps> = ({
     };
     
     const handleDocDrop = (e: DragEvent) => {
-      const { tabId, isOut, handled, detachExecuted } = dragRef.current;
-      if (handled || detachExecuted || !tabId) {
-        resetDrag();
+      // Skip if already handled by onDropOnTab (React event handler on specific tabs)
+      if (dragRef.current.handled) {
         return;
       }
-      if (isOut) {
+      
+      // CRITICAL: If we have a same-window drag in progress, DON'T process as external
+      // This prevents duplicating tabs when reordering within the same window
+      if (dragRef.current.tabId) {
+        // This is a same-window drag - let onDropOnTab handle it or just reset
+        return;
+      }
+      
+      // Check for external tab drop (from mini player OR another browser window)
+      const externalTabData = e.dataTransfer?.getData('application/x-lockin-tab');
+      if (externalTabData) {
+        try {
+          const tabData = JSON.parse(externalTabData);
+          console.log('[TabBar] External tab drop (doc level):', tabData);
+          
+          // ONLY handle drops from external sources (mini-player or other windows)
+          // NOT from main-browser (same window)
+          if (tabData.url && tabData.source !== 'main-browser') {
+            e.preventDefault();
+            e.stopPropagation();
+            dragRef.current.handled = true;
+            
+            // Determine drop position: find if dropped on a specific tab
+            let afterTabId: string | undefined = undefined;
+            const dropTarget = e.target as HTMLElement;
+            const tabElement = dropTarget?.closest?.('[data-tab-id]') as HTMLElement | null;
+            
+            if (tabElement) {
+              // Dropped on a specific tab - insert after it
+              afterTabId = tabElement.getAttribute('data-tab-id') || undefined;
+              console.log('[TabBar] Dropped on tab, inserting after:', afterTabId);
+            } else if (tabBarRef.current) {
+              // Check if dropped on tab bar area (but not on a specific tab) - append to end
+              const rect = tabBarRef.current.getBoundingClientRect();
+              if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                // Within tab bar Y range - append to end
+                afterTabId = undefined;
+                console.log('[TabBar] Dropped on tab bar area, appending to end');
+              } else {
+                // Dropped elsewhere on window - also append to end
+                afterTabId = undefined;
+                console.log('[TabBar] Dropped outside tab bar, appending to end');
+              }
+            }
+            
+            // Create NEW tab (at position or end)
+            window.lockin?.createTab?.(tabData.url, undefined, afterTabId);
+            
+            // Close the tab in source
+            if (tabData.source === 'mini-player') {
+              console.log('[TabBar] Closing mini player tab:', tabData.id);
+              window.lockin?.miniPlayerCloseTab?.(tabData.id);
+            }
+            // Note: For browser-to-browser, the source window handles closing via dragEnd
+            
+            resetDrag();
+            return;
+          }
+        } catch (err) {
+          console.log('Failed to parse external tab data:', err);
+        }
+      }
+      
+      // Don't handle detach here - let dragEnd handle it for cross-window support
+      const { tabId, isOut } = dragRef.current;
+      if (isOut && tabId) {
         e.preventDefault();
         e.stopPropagation();
-        executeDetach(tabId);
-        resetDrag();
       }
     };
     
-    const handleDocDragEnd = () => {
-      const { tabId, isOut, handled, detachExecuted } = dragRef.current;
+    const handleDocDragEnd = async (e: DragEvent) => {
+      const { tabId, handled, detachExecuted } = dragRef.current;
       if (handled || detachExecuted || !tabId) {
         resetDrag();
         return;
       }
+      
+      // Get screen coordinates
+      let screenX = e.screenX;
+      let screenY = e.screenY;
+      
+      // Fallback: calculate from client coordinates if screen coords are 0
+      if (screenX === 0 && screenY === 0) {
+        screenX = e.clientX + window.screenX;
+        screenY = e.clientY + window.screenY;
+      }
+      
+      console.log('[TabBar] DragEnd at screen:', screenX, screenY);
+      
+      // ALWAYS check if dropped on mini player (entire window area)
+      try {
+        const miniPlayerBounds = await window.lockin?.miniPlayerGetBounds?.();
+        console.log('[TabBar] Mini player bounds:', miniPlayerBounds);
+        
+        if (miniPlayerBounds) {
+          const isOnMiniPlayer = screenX >= miniPlayerBounds.x && 
+                                 screenX <= miniPlayerBounds.x + miniPlayerBounds.width &&
+                                 screenY >= miniPlayerBounds.y && 
+                                 screenY <= miniPlayerBounds.y + miniPlayerBounds.height;
+          
+          console.log('[TabBar] Is on mini player:', isOnMiniPlayer);
+          
+          if (isOnMiniPlayer) {
+            // Transfer tab to mini player (append, don't overwrite)
+            const tab = tabs.find(t => t.id === tabId);
+            if (tab) {
+              console.log('[TabBar] Transferring tab to mini player:', tab.url);
+              dragRef.current.handled = true;
+              await window.lockin?.miniPlayerTransferTabFromMain?.({ url: tab.url, title: tab.title });
+              // Close the tab in main browser
+              window.lockin?.closeTab?.(tabId);
+              resetDrag();
+              return;
+            }
+          }
+        }
+      } catch (err) {
+        console.log('[TabBar] Mini player check failed:', err);
+      }
+      
+      // Check if dragged outside tab bar area - create breakout window
+      const { isOut } = dragRef.current;
       if (isOut) {
+        console.log('[TabBar] Creating breakout window');
         executeDetach(tabId);
       }
+      
       resetDrag();
     };
     
@@ -860,11 +1194,28 @@ const TabBar: React.FC<TabBarProps> = ({
     );
   }
 
+  // Get the active vibrancy color for tab bar glow
+  const tabBarGlowColor = vibrancy.isActive 
+    ? vibrancy.colors?.vibrant 
+    : activeMusicTab?.artwork?.colors?.vibrant;
+
   return (
     <div 
       ref={tabBarRef}
-      className="h-10 flex items-end bg-black/40 border-b border-white/5 relative tab-bar-container"
-      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+      className={`h-10 flex items-end relative tab-bar-container ${glowAnimation ? 'tab-bar-glow-pulse' : ''}`}
+      style={{ 
+        WebkitAppRegion: 'no-drag',
+        background: tabBarGlowColor 
+          ? `linear-gradient(180deg, ${tabBarGlowColor}15 0%, rgba(0,0,0,0.4) 100%)`
+          : 'rgba(0,0,0,0.4)',
+        borderBottom: tabBarGlowColor 
+          ? `1px solid ${tabBarGlowColor}30`
+          : '1px solid rgba(255,255,255,0.05)',
+        boxShadow: glowAnimation && tabBarGlowColor
+          ? `inset 0 0 30px ${tabBarGlowColor}40, 0 2px 10px ${tabBarGlowColor}20`
+          : 'none',
+        transition: 'background 0.6s ease-out, border-color 0.6s ease-out, box-shadow 0.4s ease-out',
+      } as React.CSSProperties}
       onContextMenu={(e) => handleContextMenu(e, 'empty')}
       onDragOver={(e) => {
         e.preventDefault();
@@ -876,18 +1227,18 @@ const TabBar: React.FC<TabBarProps> = ({
         }
       }}
     >
-      {/* Detach indicator */}
+      {/* Detach indicator - bottom center toast */}
         {isDraggingOut && draggedTabId && (
         <div
-          className="fixed top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-3 px-6 py-4 rounded-2xl text-white text-base font-medium shadow-2xl animate-fade-in-scale"
+          className="fixed bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-full text-white text-sm font-medium shadow-lg animate-fade-in-scale backdrop-blur-sm"
             style={{ 
               zIndex: 99999,
-              background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.95) 0%, rgba(139, 92, 246, 0.95) 100%)',
-              border: '1px solid rgba(255,255,255,0.2)',
+              background: 'rgba(30, 30, 30, 0.9)',
+              border: '1px solid rgba(255,255,255,0.1)',
             }}
           >
-            <ExternalLink className="w-5 h-5" />
-            Release to open in new window
+            <ExternalLink className="w-4 h-4 opacity-70" />
+            <span>Release to open in new window</span>
         </div>
         )}
 
@@ -960,7 +1311,7 @@ const TabBar: React.FC<TabBarProps> = ({
                   </button>
                   <div className="h-px bg-white/10 my-1" />
                   <button
-                    onClick={() => handleDeleteAlbum(album.id)}
+                    onClick={(e) => { e.stopPropagation(); handleDeleteAlbum(album.id); }}
                     className="w-full px-3 py-2 text-left text-xs text-red-400 hover:bg-red-500/10 flex items-center gap-2 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -991,6 +1342,7 @@ const TabBar: React.FC<TabBarProps> = ({
                       onClick={() => onTabClick(tab.id)}
                       onClose={(e) => { e.stopPropagation(); onTabClose(tab.id); }}
                       onContextMenu={(e) => handleContextMenu(e, 'tab', tab.id)}
+                      musicInfo={getMusicInfo(tab.id)}
                     />
                   ))}
                   </div>
@@ -1022,6 +1374,7 @@ const TabBar: React.FC<TabBarProps> = ({
             onClick={() => onTabClick(tab.id)}
             onClose={(e) => { e.stopPropagation(); onTabClose(tab.id); }}
             onContextMenu={(e) => handleContextMenu(e, 'tab', tab.id)}
+            musicInfo={getMusicInfo(tab.id)}
           />
         ))}
 
@@ -1076,7 +1429,7 @@ const TabBar: React.FC<TabBarProps> = ({
       {showContextMenu && useReactMenu && createPortal(
         <div
           data-menu="context"
-          className="fixed bg-[#1a1a24] border border-white/10 rounded-xl shadow-2xl py-1.5 min-w-[200px]"
+          className="fixed bg-[#1a1a24] border border-white/10 rounded-xl shadow-2xl py-1.5 min-w-[200px] max-h-[calc(100vh-100px)] overflow-y-auto"
           style={{ 
             left: contextMenuPos.x, 
             top: contextMenuPos.y, 
@@ -1100,11 +1453,12 @@ const TabBar: React.FC<TabBarProps> = ({
                     const action = item.action;
                   if (action.startsWith('close-tab:')) handleCloseTab(action.replace('close-tab:', ''));
                   else if (action.startsWith('duplicate:')) handleDuplicateTab(action.replace('duplicate:', ''));
+                  else if (action.startsWith('mini-player:')) window.lockin?.openInMiniPlayer?.(action.replace('mini-player:', ''));
                   else if (action.startsWith('close-left:')) handleCloseTabsToLeft(action.replace('close-left:', ''));
                   else if (action.startsWith('close-right:')) handleCloseTabsToRight(action.replace('close-right:', ''));
                   else if (action === 'close-others') handleCloseOtherTabs();
                   else if (action === 'close-all') handleCloseAllTabs();
-                  else if (action === 'create-album') setShowCreateAlbum(true);
+                  else if (action === 'create-album') openCreateAlbumModal(contextMenuTarget?.type === 'tab' ? contextMenuTarget.id : undefined);
                   else if (action.startsWith('toggle-album:')) handleToggleAlbumVisibility(action.replace('toggle-album:', ''));
                   else if (action.startsWith('delete-album:')) handleDeleteAlbum(action.replace('delete-album:', ''));
                   else if (action.startsWith('close-album-tabs:')) handleCloseAlbumTabs(action.replace('close-album-tabs:', ''));
@@ -1170,71 +1524,86 @@ const TabBar: React.FC<TabBarProps> = ({
         document.body
         )}
 
-      {/* Create Album Modal */}
-        {showCreateAlbum && (
+      {/* Create Album Modal - Rendered via Portal for proper stacking */}
+      {showCreateAlbum && createPortal(
         <div
-          className="fixed inset-0 flex items-center justify-center z-[99999] modal-backdrop"
-            onClick={() => setShowCreateAlbum(false)}
-          >
+          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          onClick={() => {
+            setShowCreateAlbum(false);
+            setCreateAlbumForTab(null);
+            setNewAlbumName('');
+          }}
+        >
           <div
             data-menu="modal"
-            className="bg-[#1e1e2a]/98 rounded-2xl p-7 w-[360px] border border-white/[0.08] shadow-2xl modal-content"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 className="text-xl font-semibold text-white mb-5">Create Album</h3>
-              
-              <input
-                ref={albumNameInputRef}
-                type="text"
-                value={newAlbumName}
-                onChange={(e) => setNewAlbumName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCreateAlbum();
-                  if (e.key === 'Escape') setShowCreateAlbum(false);
-                }}
-                placeholder="Album name..."
-              className="w-full px-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30 focus:outline-none focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 mb-5 transition-colors duration-100"
-              />
+            className="bg-[#1a1a2e] rounded-2xl p-8 w-[400px] max-w-[90vw] border border-white/10 shadow-2xl animate-fade-in-scale"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-xl font-semibold text-white mb-6">Create New Album</h3>
+            
+            <div className="space-y-5">
+              <div>
+                <label className="text-xs text-white/50 mb-2 block">Album name</label>
+                <input
+                  ref={albumNameInputRef}
+                  type="text"
+                  value={newAlbumName}
+                  onChange={(e) => setNewAlbumName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCreateAlbum();
+                    if (e.key === 'Escape') setShowCreateAlbum(false);
+                  }}
+                  placeholder="My album..."
+                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30 focus:outline-none focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                  autoFocus
+                />
+              </div>
 
-              <div className="mb-6">
+              <div>
                 <div className="text-xs text-white/50 mb-3 flex items-center gap-2">
                   <Palette className="w-3.5 h-3.5" />
                   Choose color
                 </div>
-                <div className="flex flex-wrap gap-2.5">
+                <div className="flex flex-wrap gap-3">
                   {ALBUM_COLORS.map(color => (
-                  <button
+                    <button
                       key={color}
                       onClick={() => setSelectedColor(color)}
-                    className={`w-7 h-7 rounded-full transition-all duration-100 active:scale-90 ${
+                      className={`w-8 h-8 rounded-full transition-all duration-150 hover:scale-110 ${
                         selectedColor === color 
-                          ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1a1a24]' 
-                          : 'hover:ring-1 hover:ring-white/30'
+                          ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1a1a2e] scale-110' 
+                          : 'hover:ring-2 hover:ring-white/30'
                       }`}
                       style={{ backgroundColor: color }}
                     />
                   ))}
                 </div>
               </div>
+            </div>
 
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowCreateAlbum(false)}
-                className="flex-1 py-3 px-4 text-sm text-white/60 hover:text-white hover:bg-white/5 rounded-xl transition-colors duration-100"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleCreateAlbum}
-                  disabled={!newAlbumName.trim()}
-                className="flex-1 py-3 px-4 text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition-colors duration-100 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  Create
-                </button>
-              </div>
+            <div className="flex gap-3 mt-8">
+              <button
+                onClick={() => {
+                  setShowCreateAlbum(false);
+                  setCreateAlbumForTab(null);
+                  setNewAlbumName('');
+                }}
+                className="flex-1 py-3 px-4 text-sm text-white/60 hover:text-white hover:bg-white/10 rounded-xl transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateAlbum}
+                disabled={!newAlbumName.trim()}
+                className="flex-1 py-3 px-4 text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Create Album
+              </button>
+            </div>
           </div>
-        </div>
-        )}
+        </div>,
+        document.body
+      )}
     </div>
   );
 };

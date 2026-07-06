@@ -19,6 +19,7 @@ import {
   CheckCircle,
   AlertCircle,
 } from 'lucide-react';
+import { useTheme } from '../hooks/useTheme';
 
 interface Device {
   id: string;
@@ -66,6 +67,8 @@ export const DeviceSyncPanel: React.FC<DeviceSyncPanelProps> = ({
   onClose,
   onSendTab,
 }) => {
+  const { accentColor } = useTheme();
+  
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -347,7 +350,8 @@ export const DeviceSyncPanel: React.FC<DeviceSyncPanelProps> = ({
               <button
                 onClick={authMode === 'login' ? handleLogin : handleRegister}
                 disabled={authLoading}
-                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg font-medium flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-2.5 disabled:opacity-50 text-white rounded-lg font-medium flex items-center justify-center gap-2 transition-colors hover:opacity-90"
+                style={{ backgroundColor: accentColor }}
               >
                 {authLoading ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />

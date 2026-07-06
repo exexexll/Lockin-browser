@@ -47,10 +47,14 @@ html, body {
 
 /* ============= CRITICAL PERFORMANCE OPTIMIZATIONS ============= */
 
-/* Pause animations when page not visible (saves CPU) */
-.paused-animations *,
-html:not(:focus-within) * {
+/* Pause animations only for explicitly paused elements */
+.paused-animations * {
   animation-play-state: paused !important;
+}
+
+/* Keep spinners always spinning */
+.animate-spin {
+  animation: spin 1s linear infinite !important;
 }
 
 /* Disable ALL animations and transitions system-wide for max performance */
@@ -287,6 +291,193 @@ button:active, a:active, [role="button"]:active {
   animation: focusPulse 2s ease-in-out infinite;
 }
 
+/* ============= SESSION ANIMATIONS ============= */
+
+/* Session start - smooth but bold entrance */
+/* Note: Using transform3d for GPU acceleration, removed filter:blur for better performance */
+@keyframes sessionStartEntrance {
+  0% { 
+    opacity: 0; 
+    transform: scale3d(0.92, 0.92, 1) translate3d(0, -12px, 0);
+  }
+  60% {
+    opacity: 1;
+    transform: scale3d(1.03, 1.03, 1) translate3d(0, 0, 0);
+  }
+  80% {
+    transform: scale3d(0.98, 0.98, 1) translate3d(0, 0, 0);
+  }
+  100% { 
+    opacity: 1; 
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+/* Green glow flash on session start */
+@keyframes sessionStartGlow {
+  0% { 
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0),
+                inset 0 0 0 0 rgba(34, 197, 94, 0);
+  }
+  40% {
+    box-shadow: 0 0 40px 8px rgba(34, 197, 94, 0.5),
+                inset 0 0 20px 0 rgba(34, 197, 94, 0.1);
+  }
+  100% { 
+    box-shadow: 0 0 8px 0 rgba(34, 197, 94, 0.15),
+                inset 0 0 0 0 rgba(34, 197, 94, 0);
+  }
+}
+
+/* Subtle breathing glow for active session */
+@keyframes sessionBreathingGlow {
+  0%, 100% { 
+    box-shadow: 0 0 8px 0 rgba(34, 197, 94, 0.15);
+  }
+  50% { 
+    box-shadow: 0 0 20px 2px rgba(34, 197, 94, 0.3);
+  }
+}
+
+/* Session start - entrance + flash + breathing */
+.session-card-enter {
+  animation: 
+    sessionStartEntrance 450ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    sessionStartGlow 700ms ease-out forwards,
+    sessionBreathingGlow 2.5s ease-in-out 0.8s infinite;
+  /* GPU acceleration for smooth animations */
+  transform: translateZ(0);
+  will-change: transform, opacity, box-shadow;
+  backface-visibility: hidden;
+}
+
+/* Just breathing glow (for components that are already visible) */
+.session-active-glow {
+  animation: sessionBreathingGlow 2.5s ease-in-out infinite;
+  transform: translateZ(0);
+  will-change: box-shadow;
+}
+
+/* ============= SESSION END ANIMATIONS ============= */
+
+/* Session end - card exit (GPU accelerated) */
+@keyframes sessionEndExit {
+  0% { 
+    opacity: 1; 
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+  100% { 
+    opacity: 0; 
+    transform: scale3d(0.95, 0.95, 1) translate3d(0, -8px, 0);
+  }
+}
+
+/* Checkmark pop animation (GPU accelerated) */
+@keyframes checkmarkPop {
+  0% { 
+    transform: scale3d(0, 0, 1);
+    opacity: 0;
+  }
+  50% { 
+    transform: scale3d(1.2, 1.2, 1);
+    opacity: 1;
+  }
+  100% { 
+    transform: scale3d(1, 1, 1);
+    opacity: 1;
+  }
+}
+
+/* Completion ring animation */
+@keyframes completionRing {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+/* Session complete container fade in (GPU accelerated) */
+@keyframes sessionCompleteIn {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.9, 0.9, 1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+/* Session complete container fade out (GPU accelerated) */
+@keyframes sessionCompleteOut {
+  0% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale3d(0.95, 0.95, 1) translate3d(0, -4px, 0);
+  }
+}
+
+.session-card-exit {
+  animation: sessionEndExit 300ms ease-in forwards;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+}
+
+.session-complete-enter {
+  animation: sessionCompleteIn 350ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+}
+
+.session-complete-exit {
+  animation: sessionCompleteOut 250ms ease-in forwards;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+}
+
+.checkmark-pop {
+  animation: checkmarkPop 400ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation-delay: 150ms;
+  opacity: 0;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+}
+
+.completion-ring {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: completionRing 600ms ease-out forwards;
+  will-change: stroke-dashoffset, opacity;
+}
+
+/* Start button fade-in (GPU accelerated) */
+@keyframes startButtonFadeIn {
+  0% { 
+    opacity: 0; 
+    transform: scale3d(0.95, 0.95, 1) translate3d(0, 4px, 0);
+  }
+  100% { 
+    opacity: 1; 
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+.start-session-btn-enter {
+  animation: startButtonFadeIn 350ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+}
+
 /* Loading spinner */
 @keyframes spin {
   to { transform: rotate(360deg); }
@@ -419,22 +610,41 @@ input::placeholder, textarea::placeholder {
   transform: translateZ(0);
 }
 
-/* Sidebar - optimized width transition */
+/* Sidebar container - instant width, smooth visual properties */
 .sidebar-container {
   contain: layout style paint;
   transform: translateZ(0);
   backface-visibility: hidden;
-  /* Use will-change sparingly - only during transition */
-  transition: width 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
-  background: rgba(10, 10, 15, 0.98);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.3);
+  /* No width transition - instant to match viewport */
+  transition: 
+    background 200ms ease-out,
+    border-right 200ms ease-out,
+    box-shadow 200ms ease-out;
+  box-shadow: 
+    4px 0 24px rgba(0, 0, 0, 0.4),
+    1px 0 0 rgba(255, 255, 255, 0.02);
 }
 
-/* Apply will-change only when actively transitioning */
-.sidebar-container:active,
-.sidebar-container.transitioning {
-  will-change: width;
+/* Sidebar trigger edge - peel-away indicator with glow effect */
+.sidebar-trigger-edge {
+  background: linear-gradient(90deg, rgba(30, 30, 45, 0.7) 0%, transparent 100%);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar-trigger-edge:hover {
+  background: linear-gradient(90deg, rgba(60, 60, 90, 0.9) 0%, rgba(40, 40, 60, 0.5) 100%);
+}
+
+/* Animate the indicator bar on hover */
+.sidebar-trigger-edge > div {
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sidebar-trigger-edge:hover > div {
+  background: rgba(255, 255, 255, 0.5) !important;
+  box-shadow: 0 0 20px rgba(255, 255, 255, 0.4), 0 0 40px rgba(255, 255, 255, 0.2) !important;
+  height: 32px !important;
+  width: 4px !important;
 }
 
 /* Modal backdrop - smooth fade */
@@ -662,4 +872,246 @@ input::placeholder, textarea::placeholder {
 .perf-mode-max .sidebar-gradient,
 .perf-mode-max .modal-backdrop {
   background: #0a0a0f !important;
+}
+
+/* ============= MUSIC VISUALIZER ANIMATIONS ============= */
+
+/* Soundwave bars animation */
+@keyframes soundwave {
+  0%, 100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-soundwave {
+  animation: soundwave 0.5s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* Slow spin for album art */
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 4s linear infinite;
+}
+
+/* Custom transition duration for song cross-fade */
+.duration-400 {
+  transition-duration: 400ms;
+}
+
+.duration-600 {
+  transition-duration: 600ms;
+}
+
+/* Tab bar glow pulse animation for song switches */
+@keyframes tab-bar-glow {
+  0% {
+    box-shadow: inset 0 0 30px var(--glow-color, rgba(99, 102, 241, 0.4)), 0 2px 15px var(--glow-color, rgba(99, 102, 241, 0.3));
+  }
+  50% {
+    box-shadow: inset 0 0 50px var(--glow-color, rgba(99, 102, 241, 0.6)), 0 4px 25px var(--glow-color, rgba(99, 102, 241, 0.4));
+  }
+  100% {
+    box-shadow: inset 0 0 30px var(--glow-color, rgba(99, 102, 241, 0.4)), 0 2px 15px var(--glow-color, rgba(99, 102, 241, 0.3));
+  }
+}
+
+.tab-bar-glow-pulse {
+  animation: tab-bar-glow 0.8s ease-in-out;
+}
+
+/* ============= GADGET SYSTEM STYLES ============= */
+
+/* Smooth gadget container */
+.gadget-container {
+  contain: layout style;
+}
+
+/* Individual gadget styling */
+.gadget-item {
+  will-change: transform, opacity;
+  transition: 
+    transform 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 150ms ease-out,
+    box-shadow 200ms ease-out;
+  contain: layout style;
+}
+
+/* Gadget being dragged */
+.gadget-item.dragging {
+  opacity: 0.5;
+  transform: scale(0.98);
+  z-index: 100;
+}
+
+/* Gadget drag target indicator */
+.gadget-item.drag-over {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.3);
+}
+
+/* Gadget drop zone highlight */
+.gadget-drop-indicator {
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--lockin-accent), transparent);
+  margin: 4px 0;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.gadget-drop-indicator.active {
+  opacity: 1;
+}
+
+/* Drag handle hover effect */
+.gadget-drag-handle {
+  cursor: grab;
+  transition: opacity 150ms ease-out, background 150ms ease-out;
+  opacity: 0.3;
+}
+
+.gadget-drag-handle:hover {
+  opacity: 0.7;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.gadget-drag-handle:active {
+  cursor: grabbing;
+  opacity: 1;
+}
+
+/* Gadget header expand/collapse */
+.gadget-header {
+  transition: background 150ms ease-out;
+}
+
+.gadget-header:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* Gadget content area smooth expand/collapse */
+.gadget-content {
+  overflow: hidden;
+  transition: 
+    max-height 300ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 200ms ease-out;
+}
+
+.gadget-content.collapsed {
+  max-height: 0;
+  opacity: 0;
+}
+
+.gadget-content.expanded {
+  opacity: 1;
+}
+
+/* Global cursor during drag */
+body.gadget-dragging {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+body.gadget-dragging * {
+  cursor: grabbing !important;
+}
+
+/* Prevent text selection during drag */
+body.gadget-dragging *::selection {
+  background: transparent;
+}
+
+/* Smooth reorder animation */
+@keyframes gadget-reorder {
+  0% {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.gadget-reordered {
+  animation: gadget-reorder 200ms ease-out;
+}
+
+/* Gadget enter animation */
+@keyframes gadget-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.gadget-enter {
+  animation: gadget-enter 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Voice assistant widget pulse */
+@keyframes voice-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(168, 85, 247, 0);
+  }
+}
+
+.voice-active {
+  animation: voice-pulse 1.5s ease-in-out infinite;
+}
+
+/* Quick action hover lift */
+.quick-action-btn {
+  transition: 
+    transform 150ms ease-out,
+    background 150ms ease-out,
+    border-color 150ms ease-out;
+}
+
+.quick-action-btn:hover {
+  transform: translateY(-1px);
+}
+
+.quick-action-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Session card subtle glow */
+.session-card-active {
+  box-shadow: 
+    0 0 30px rgba(34, 197, 94, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Minimalistic scrollbar for gadget content */
+.gadget-scroll::-webkit-scrollbar {
+  width: 3px;
+}
+
+.gadget-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gadget-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
+
+.gadget-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
 }

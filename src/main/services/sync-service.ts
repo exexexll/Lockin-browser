@@ -380,17 +380,12 @@ class DesktopSyncService extends EventEmitter {
   }
 
   private getOrCreateDeviceId(): string {
-    // In production, this would be stored persistently
-    // For now, generate a consistent ID based on machine
-    const machineId = `${os.hostname()}-${os.platform()}-${os.arch()}`;
-    // Simple hash to create consistent UUID-like ID
-    let hash = 0;
-    for (let i = 0; i < machineId.length; i++) {
-      const char = machineId.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash = hash & hash;
-    }
-    return `desktop-${Math.abs(hash).toString(16).padStart(8, '0')}`;
+    // Generate a consistent UUID-format device ID based on machine info
+    const crypto = require('crypto');
+    const machineId = `${os.hostname()}-${os.platform()}-${os.arch()}-${os.userInfo().username}`;
+    const hash = crypto.createHash('sha256').update(machineId).digest('hex');
+    // Format as UUID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+    return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
   }
 
   // ============= Authentication =============

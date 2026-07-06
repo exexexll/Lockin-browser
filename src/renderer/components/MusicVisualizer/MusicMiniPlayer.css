@@ -1,0 +1,358 @@
+/**
+ * MusicMiniPlayer Styles
+ * Floating mini player with glassmorphism effect
+ */
+
+.music-mini-player {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 9999;
+  
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: slideUp 0.4s ease-out;
+}
+
+.music-mini-player.expanded {
+  flex-wrap: wrap;
+  width: 280px;
+  padding-bottom: 16px;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Close Button */
+.music-mini-player-close {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  opacity: 0;
+}
+
+.music-mini-player:hover .music-mini-player-close {
+  opacity: 1;
+}
+
+.music-mini-player-close:hover {
+  background: rgba(255, 80, 80, 0.3);
+  color: #ff5050;
+  transform: scale(1.1);
+}
+
+/* Album Art */
+.music-mini-player-art {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.music-mini-player-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.music-mini-player-art img.spinning {
+  animation: spin 8s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.music-mini-player-art-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Track Info */
+.music-mini-player-info {
+  flex: 1;
+  min-width: 0;
+  max-width: 120px;
+}
+
+.music-mini-player-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: white;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-mini-player-artist {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Controls */
+.music-mini-player-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.music-control-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  border-radius: 50%;
+  
+  color: white;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.music-control-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.05);
+}
+
+.music-control-btn.play {
+  width: 36px;
+  height: 36px;
+  background: var(--primary-color, #6366f1);
+}
+
+.music-control-btn.play:hover {
+  filter: brightness(1.2);
+}
+
+/* Progress Bar */
+.music-mini-player-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 0 0 16px 16px;
+  overflow: hidden;
+}
+
+.music-mini-player-progress-fill {
+  height: 100%;
+  border-radius: 0 0 16px 16px;
+  transition: width 0.3s linear;
+}
+
+/* Time */
+.music-mini-player-time {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+}
+
+/* Vibrancy Toggle */
+.music-vibrancy-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.music-vibrancy-btn:hover {
+  transform: scale(1.1);
+}
+
+.music-vibrancy-btn.active {
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 var(--primary-color, #6366f150);
+  }
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+/* Expand Button */
+.music-expand-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  background: transparent;
+  border: none;
+  
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.music-expand-btn:hover {
+  color: white;
+  transform: scale(1.2);
+}
+
+/* Expanded Visualizer */
+.music-mini-player-visualizer {
+  width: 100%;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.music-visualizer-canvas {
+  width: 100%;
+  height: 60px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+/* Minimized Pill */
+.music-mini-player-pill {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 9999;
+  
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+  
+  cursor: pointer;
+  transition: all 0.3s ease;
+  animation: slideUp 0.3s ease-out;
+}
+
+.music-mini-player-pill:hover {
+  transform: scale(1.1);
+}
+
+.music-mini-player-pill-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* EQ Animation for Minimized State */
+.music-mini-player-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.music-mini-player-eq span {
+  width: 3px;
+  border-radius: 2px;
+  animation: eq 0.8s ease-in-out infinite;
+}
+
+.music-mini-player-eq span:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.music-mini-player-eq span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.music-mini-player-eq span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes eq {
+  0%, 100% {
+    height: 4px;
+  }
+  50% {
+    height: 14px;
+  }
+}
+
+/* Responsive */
+@media (max-width: 400px) {
+  .music-mini-player {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+  }
+  
+  .music-mini-player-info {
+    max-width: 80px;
+  }
+}
+

@@ -82,9 +82,23 @@ export class TabAlbumService extends EventEmitter {
         albums_created TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         device_type TEXT DEFAULT 'desktop',
-        chat_history TEXT
+        chat_history TEXT,
+        results TEXT,
+        key_insights TEXT
       )
     `);
+    
+    // Migration: Add results and key_insights columns if they don't exist
+    // Check table schema first to avoid duplicate column errors
+    const tableInfo = this.db.all(`PRAGMA table_info(ai_research_history)`);
+    const existingColumns = new Set(tableInfo.map((col: { name: string }) => col.name));
+    
+    if (!existingColumns.has('results')) {
+      this.db.run(`ALTER TABLE ai_research_history ADD COLUMN results TEXT`);
+    }
+    if (!existingColumns.has('key_insights')) {
+      this.db.run(`ALTER TABLE ai_research_history ADD COLUMN key_insights TEXT`);
+    }
   }
 
   // Create a new album
@@ -297,22 +311,35 @@ export class TabAlbumService extends EventEmitter {
 
   // ========== AI Research History ==========
 
-  // Save research to history
+  // Save research to history (with full results)
   saveResearchHistory(
     query: string,
     refinedQuery: string | null,
     summary: string,
     totalResults: number,
     albumsCreated: string[],
-    chatHistory: any[]
+    chatHistory: any[],
+    results?: any[],
+    keyInsights?: string[]
   ): string {
     const id = uuidv4();
     const now = new Date().toISOString();
 
     this.db.run(`
-      INSERT INTO ai_research_history (id, query, refined_query, summary, total_results, albums_created, created_at, chat_history)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [id, query, refinedQuery, summary, totalResults, JSON.stringify(albumsCreated), now, JSON.stringify(chatHistory)]);
+      INSERT INTO ai_research_history (id, query, refined_query, summary, total_results, albums_created, created_at, chat_history, results, key_insights)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      id, 
+      query, 
+      refinedQuery, 
+      summary, 
+      totalResults, 
+      JSON.stringify(albumsCreated), 
+      now, 
+      JSON.stringify(chatHistory),
+      results ? JSON.stringify(results) : null,
+      keyInsights ? JSON.stringify(keyInsights) : null
+    ]);
 
     return id;
   }
@@ -333,10 +360,12 @@ export class TabAlbumService extends EventEmitter {
       createdAt: h.created_at,
       deviceType: h.device_type,
       chatHistory: JSON.parse(h.chat_history || '[]'),
+      results: h.results ? JSON.parse(h.results) : [],
+      keyInsights: h.key_insights ? JSON.parse(h.key_insights) : [],
     }));
   }
 
-  // Get single research entry
+  // Get single research entry with full results
   getResearch(id: string): any | null {
     const h = this.db.get<any>(`SELECT * FROM ai_research_history WHERE id = ?`, [id]);
     if (!h) return null;
@@ -351,6 +380,8 @@ export class TabAlbumService extends EventEmitter {
       createdAt: h.created_at,
       deviceType: h.device_type,
       chatHistory: JSON.parse(h.chat_history || '[]'),
+      results: h.results ? JSON.parse(h.results) : [],
+      keyInsights: h.key_insights ? JSON.parse(h.key_insights) : [],
     };
   }
 }

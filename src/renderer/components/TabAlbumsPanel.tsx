@@ -5,6 +5,7 @@ import {
   Globe, Edit2, Check, Sparkles, Search, ExternalLink, BookOpen, CheckSquare, 
   HelpCircle, FileText, Calendar, Pin, PinOff, FolderOpen
 } from 'lucide-react';
+import { useTheme } from '../hooks/useTheme';
 
 // Tab album types
 interface TabAlbum {
@@ -84,6 +85,7 @@ const TabAlbumsPanel: React.FC<TabAlbumsPanelProps> = ({
   onOpenContentAlbum,
   tabs = [],
 }) => {
+  const { accentColor } = useTheme();
   const [tabAlbums, setTabAlbums] = useState<TabAlbum[]>([]);
   const [contentAlbums, setContentAlbums] = useState<ContentAlbum[]>([]);
   const [loading, setLoading] = useState(true);
@@ -325,7 +327,8 @@ const TabAlbumsPanel: React.FC<TabAlbumsPanelProps> = ({
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setShowCreateAlbumModal(true)}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm rounded-lg transition-colors flex items-center gap-1.5"
+                className="px-3 py-1.5 text-white text-sm rounded-lg transition-colors flex items-center gap-1.5 hover:opacity-90"
+                style={{ backgroundColor: accentColor }}
               >
                 <Plus className="w-4 h-4" />
                 New Album

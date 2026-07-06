@@ -446,6 +446,7 @@ const FocusLockModal: React.FC<FocusLockModalProps> = ({
                   >
                     Back
                   </button>
+                  {mobileApps.length > 0 ? (
                   <button
                     onClick={() => setStep('mobile')}
                     className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white font-medium rounded-xl transition-all flex items-center justify-center gap-2"
@@ -453,7 +454,31 @@ const FocusLockModal: React.FC<FocusLockModalProps> = ({
                     Configure Mobile
                     <Smartphone className="w-4 h-4" />
                   </button>
+                  ) : (
+                    <button
+                      onClick={handleActivate}
+                      disabled={activating}
+                      className="flex-1 px-4 py-3 bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white font-medium rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {activating ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Activating...
+                        </>
+                      ) : (
+                        <>
+                          <Shield className="w-4 h-4" />
+                          Activate Focus Lock
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
+                {mobileApps.length === 0 && (
+                  <p className="text-xs text-white/40 text-center mt-2">
+                    No mobile device connected. Focus Lock will only affect your desktop.
+                  </p>
+                )}
               </motion.div>
             ) : (
               <motion.div

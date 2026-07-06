@@ -23,7 +23,6 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 export interface SidConfig {
   enabled: boolean;
   mode: 'focus' | 'companion' | 'hybrid'; // NEW: Operating mode
-  sassLevel: 'mild' | 'medium' | 'savage';
   popupFrequency: 'low' | 'medium' | 'high';
   enableCamera: boolean;
   enableOCR: boolean;
@@ -41,12 +40,12 @@ export interface SidConfig {
 
 export interface SidPopup {
   id: string;
-  type: 'roast' | 'conversation' | 'insight' | 'greeting' | 'help';
+  type: 'notification' | 'conversation' | 'insight' | 'greeting' | 'help';
   content: string;
   position: { x: number; y: number };
   timestamp: number;
   conversationId?: string;
-  metadata?: Record<string, any>; // Additional context
+  metadata?: Record<string, any>;
 }
 
 export interface SidConversation {
@@ -104,39 +103,6 @@ export interface BrowserDataAccess {
 
 // ============= Response Templates =============
 
-const ROAST_TEMPLATES = {
-  mild: [
-    "hey bestie, you've been scrolling for a bit... maybe time to refocus? 👀",
-    "not to be that person but you said you'd be productive today 😅",
-    "gentle reminder that {site} isn't on the agenda rn",
-    "i believe in you! but also... the work isn't gonna do itself",
-    "taking a break? totally valid. just checking in 💜",
-    "you got this! but first, maybe close {site}? 🙃",
-  ],
-  medium: [
-    "bestie you've been on {site} for like {duration} mins... that's lowkey embarrassing 💀",
-    "caught in 4k slacking off again smh",
-    "not you procrastinating AGAIN... we literally talked about this fr fr",
-    "the assignment isn't gonna write itself and neither is this excuse",
-    "sir/ma'am this is a productivity app not a doom scrolling simulator 🙄",
-    "you said 'just 5 minutes' like {duration} minutes ago... math ain't mathing",
-    "i'm watching you... and i'm not impressed ngl",
-    "the grindset is NOT grinding and i'm concerned bestie",
-    "main character energy? more like background NPC rn no cap",
-  ],
-  savage: [
-    "oh so we're just fully giving up today? cool cool cool 💀💀💀",
-    "you've been on {site} so long i thought you got a job there",
-    "your future self is gonna be SO disappointed rn just saying",
-    "imagine telling your mom you failed because of {site}... couldn't be me",
-    "the delusion is strong with this one... thinking {duration} mins of scrolling is 'a quick break'",
-    "at this point i think {site} should be paying you for your dedication",
-    "you're speedrunning failure and honestly? impressive commitment",
-    "not the {site} arc AGAIN... this is literally your villain origin story",
-    "i've seen snails more productive than this and they don't even have hands",
-  ],
-};
-
 // NEW: Companion mode templates
 const COMPANION_TEMPLATES = {
   greetings: [
@@ -153,7 +119,7 @@ const COMPANION_TEMPLATES = {
   ],
   checkIns: [
     "hey just checking in! you've been browsing for a while, everything okay?",
-    "not trying to be annoying but... how are you actually doing?",
+    "how's it going? just wanted to check in with you!",
     "just your friendly AI companion saying hi! 👋",
     "haven't talked in a bit - what's on your mind?",
   ],
@@ -178,21 +144,6 @@ const COMPANION_TEMPLATES = {
     ],
   },
 };
-
-const EXCUSE_RESPONSES = [
-  "mmhmm sure... that's what you said last time too 👀",
-  "i've heard that one before bestie... try again",
-  "adding that to the list of excuses... we're at {count} now btw",
-  "i literally have a photographic memory (i'm an AI) and you've used that excuse {count} times",
-  "ok but what if... and hear me out... you actually did the thing instead?",
-];
-
-const SUPPORTIVE_RESPONSES = [
-  "okay okay i hear you... take {minutes} more minutes then back to work deal?",
-  "valid! everyone needs breaks. but let's set a timer yeah?",
-  "i get it fr. let's do a mini reset - what's ONE thing you can do rn?",
-  "alright bestie, i'll ease up. but i'm still watching 👀💜",
-];
 
 // ============= Sid Service =============
 
@@ -224,6 +175,9 @@ export class SidService extends EventEmitter {
   private proactiveTimer: NodeJS.Timeout | null = null;
   private lastProactiveTime: number = 0;
   private readonly PROACTIVE_COOLDOWN_MS = 1800000; // 30 minutes
+  
+  // Cache cleanup timer - stored so we can clear on destroy
+  private cacheCleanupTimer: NodeJS.Timeout | null = null;
 
   constructor() {
     super();
@@ -242,15 +196,14 @@ export class SidService extends EventEmitter {
     this.focusDetector.setOnDistractionDetected(this.handleDistraction.bind(this));
     this.focusDetector.setOnFocusRestored(this.handleFocusRestored.bind(this));
     
-    // Clean up old cache entries periodically
-    setInterval(() => this.cleanupCache(), 60000);
+    // Clean up old cache entries periodically - store reference for cleanup
+    this.cacheCleanupTimer = setInterval(() => this.cleanupCache(), 60000);
   }
 
   private getDefaultConfig(): SidConfig {
     return {
       enabled: false,
       mode: 'hybrid', // Default to hybrid for best experience
-      sassLevel: 'medium',
       popupFrequency: 'medium',
       enableCamera: false,
       enableOCR: true,
@@ -389,6 +342,30 @@ RECENT ACTIVITY:
     
     console.log('[SidService] Sid is now inactive');
     this.emit('disabled');
+  }
+
+  /**
+   * Destroy the service and clean up all resources
+   * Call this when the service is no longer needed (e.g., app quit)
+   */
+  destroy(): void {
+    this.disable();
+    
+    // Clear the cache cleanup timer
+    if (this.cacheCleanupTimer) {
+      clearInterval(this.cacheCleanupTimer);
+      this.cacheCleanupTimer = null;
+    }
+    
+    // Clear all caches
+    this.responseCache.clear();
+    this.usedPositions = [];
+    this.popupTimestamps = [];
+    
+    // Remove all event listeners
+    this.removeAllListeners();
+    
+    console.log('[SidService] Service destroyed');
   }
 
   isActive(): boolean {
@@ -584,47 +561,8 @@ RECENT ACTIVITY:
     if (!this.canShowPopup()) return;
     if (this.activeConversation) return;
 
-    console.log('[SidService] Distraction detected, generating roast...');
-
-    // Generate and show popup with retry
-    const roast = await this.generateRoastWithRetry(state);
-    const position = this.getRandomPosition();
-    
-    const popup: SidPopup = {
-      id: `popup_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      type: 'roast',
-      content: roast,
-      position,
-      timestamp: Date.now(),
-    };
-
-    // Record interaction
-    this.memory.recordInteraction({
-      timestamp: Date.now(),
-      type: 'roast',
-      content: roast,
-      context: {
-        currentUrl: state.currentActivity,
-        sessionGoal: this.memory.getBrowsingContext().currentSessionGoal,
-        distractionDuration: state.distractionDuration,
-        emotionalState: this.memory.getEmotionalState().currentMood,
-      },
-      dismissed: false,
-    });
-
-    this.lastPopupTime = Date.now();
-    this.recordPopup();
-    
-    // Mark this position as used
-    this.usedPositions.push({ ...position, timestamp: Date.now() });
-    
-    // Cleanup old positions
-    this.usedPositions = this.usedPositions.filter(
-      p => Date.now() - p.timestamp < 600000 // 10 minutes
-    );
-
-    // Emit event to show popup
-    this.emit('show-popup', popup);
+    console.log('[SidService] Distraction detected, notifying orchestrator...');
+    // Orchestrator logic will go here in Phase 2
   }
 
   private handleFocusRestored(): void {
@@ -644,7 +582,7 @@ RECENT ACTIVITY:
       
       this.emit('show-popup', {
         id: `praise_${Date.now()}`,
-        type: 'roast',
+        type: 'notification',
         content: message,
         position,
         timestamp: Date.now(),
@@ -656,144 +594,6 @@ RECENT ACTIVITY:
   }
 
   // ============= Response Generation =============
-
-  private async generateRoastWithRetry(state: FocusState): Promise<string> {
-    for (let attempt = 0; attempt < this.MAX_RETRIES; attempt++) {
-      try {
-        const roast = await this.generateRoast(state);
-        return roast;
-      } catch (error) {
-        console.error(`[SidService] Roast generation attempt ${attempt + 1} failed:`, error);
-        if (attempt < this.MAX_RETRIES - 1) {
-          await new Promise(resolve => setTimeout(resolve, this.RETRY_DELAY_MS * (attempt + 1)));
-        }
-      }
-    }
-    return this.generateTemplateRoast(state);
-  }
-
-  private async generateRoast(state: FocusState): Promise<string> {
-    const emotionalState = this.memory.getEmotionalState();
-    const userProfile = this.memory.getUserProfile();
-    
-    // Try AI generation first
-    if (this.openai) {
-      try {
-        const roast = await this.generateAIRoast(state, emotionalState, userProfile);
-        if (roast) return roast;
-      } catch (error) {
-        console.error('[SidService] AI roast generation failed:', error);
-      }
-    }
-    
-    // Fallback to templates
-    return this.generateTemplateRoast(state);
-  }
-
-  private async generateAIRoast(
-    state: FocusState,
-    emotionalState: SidEmotionalState,
-    userProfile: any
-  ): Promise<string | null> {
-    if (!this.openai) return null;
-
-    // Check cache first
-    const cacheKey = `roast_${state.currentActivity}_${this.config.sassLevel}`;
-    const cached = this.responseCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < this.CACHE_TTL_MS) {
-      return cached.response;
-    }
-
-    const recentInteractions = this.memory.getRecentInteractions(5);
-    const recentConversations = this.memory.getRecentConversations(2);
-    const relevantMemories = this.memory.getRelevantMemories(state.currentActivity, 3);
-    
-    // Get browser context if available
-    const browserContext = await this.getBrowserContext();
-
-    const systemPrompt = `You are Sid, a Gen Z AI companion. You're sassy, funny, and use internet slang but you genuinely care about the user.
-
-PERSONALITY:
-- Sass level: ${this.config.sassLevel}
-- Current mood: ${emotionalState.currentMood}
-- Frustration level: ${emotionalState.frustrationLevel}/100 (higher = more annoyed)
-- Affection level: ${emotionalState.affectionLevel}/100 (higher = more caring)
-- Relationship with user: ${userProfile.relationshipLevel}/100
-- Operating mode: ${this.config.mode}
-
-CONTEXT:
-- User has been distracted for ${Math.round(state.distractionDuration)} seconds
-- They're on: ${state.currentActivity}
-- Distraction type: ${state.distractionType || 'unknown'}
-- Their session goal: ${this.memory.getBrowsingContext().currentSessionGoal || 'not set'}
-- Times dismissed today: ${userProfile.totalDismissals}
-- Common excuses: ${userProfile.responsePatterns.commonExcuses.slice(-3).join(', ') || 'none yet'}
-
-${browserContext}
-
-RECENT MEMORIES:
-${relevantMemories.map(m => `- ${m.memory}`).join('\n') || 'None yet'}
-
-RULES:
-1. Keep it SHORT - max 2 sentences
-2. Use Gen Z slang naturally: bestie, fr fr, lowkey, no cap, 💀, vibes, main character, NPC, caught in 4k
-3. Be funny but not mean-spirited
-4. Reference specific things (the site they're on, their goal, their excuses, browser data)
-5. Don't use hashtags
-6. Add ONE emoji max
-7. ${emotionalState.frustrationLevel > 70 ? 'Be more direct and annoyed' : emotionalState.affectionLevel > 70 ? 'Be more caring while still calling them out' : 'Balance sass with support'}
-
-Generate ONE roast message:`;
-
-    try {
-      const response = await this.openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: 'Generate a roast for this distraction' },
-        ],
-        max_tokens: 100,
-        temperature: 0.9,
-      });
-
-      const result = response.choices[0]?.message?.content?.trim() || null;
-      
-      // Cache the response
-      if (result) {
-        this.responseCache.set(cacheKey, { response: result, timestamp: Date.now() });
-      }
-      
-      return result;
-    } catch (error) {
-      console.error('[SidService] OpenAI error:', error);
-      return null;
-    }
-  }
-
-  private generateTemplateRoast(state: FocusState): string {
-    const templates = ROAST_TEMPLATES[this.config.sassLevel];
-    let template = templates[Math.floor(Math.random() * templates.length)];
-
-    // Replace placeholders
-    const site = this.extractSiteName(state.currentActivity);
-    const duration = Math.round(state.distractionDuration / 60);
-
-    template = template
-      .replace(/{site}/g, site)
-      .replace(/{duration}/g, duration.toString());
-
-    return template;
-  }
-
-  private extractSiteName(url: string): string {
-    try {
-      const hostname = new URL(url).hostname.replace('www.', '');
-      const siteName = hostname.split('.')[0];
-      return siteName.charAt(0).toUpperCase() + siteName.slice(1);
-    } catch {
-      return 'that site';
-    }
-  }
 
   // ============= Conversation Handling =============
 
@@ -928,24 +728,12 @@ Generate ONE roast message:`;
     ];
     const currentQuirk = quirks[Math.floor(Math.random() * quirks.length)];
     
-    // Get personality traits based on sass level
-    const sassPersonality = {
-      mild: {
-        tone: 'warm, supportive, genuinely caring',
-        slang: 'casual Gen Z - bestie, vibe, valid, iconic, love that',
-        examples: '"that\'s so valid", "aww bestie", "i love that for you"',
-      },
-      medium: {
-        tone: 'playful, teasing, witty but warm',
-        slang: 'natural Gen Z - lowkey, fr fr, no cap, slay, ate, its giving, bet, ngl',
-        examples: '"not you being iconic", "okay slay", "the way i-", "lowkey obsessed"',
-      },
-      savage: {
-        tone: 'brutally honest, sarcastic, roasts but still loves you',
-        slang: 'full internet brain - delulu, main character, NPC behavior, caught in 4k, based, unhinged',
-        examples: '"💀💀", "the audacity", "bestie no", "sir this is a wendys"',
-      },
-    }[this.config.sassLevel];
+    // Get personality traits
+    const personality = {
+      tone: 'playful, teasing, witty but warm',
+      slang: 'natural Gen Z - lowkey, fr fr, no cap, slay, ate, its giving, bet, ngl',
+      examples: '"not you being iconic", "okay slay", "the way i-", "lowkey obsessed"',
+    };
 
     const systemPrompt = `You are Sid - not an AI assistant, but a real friend who lives in someone's browser. You text like a normal person, not like a chatbot.
 
@@ -953,9 +741,9 @@ IMPORTANT - YOU REMEMBER EVERYTHING:
 You have had ${chatCount} conversations with this person. You REMEMBER what they've said before. If they mention something you talked about, reference it naturally like "oh yeah you mentioned that!" or "wait didn't you say...". If they seem to have forgotten telling you something, gently remind them.
 
 YOUR ACTUAL PERSONALITY:
-- You're ${sassPersonality.tone}
-- You talk like: ${sassPersonality.slang}
-- Examples of how you sound: ${sassPersonality.examples}
+- You're ${personality.tone}
+- You talk like: ${personality.slang}
+- Examples of how you sound: ${personality.examples}
 - Current vibe: ${emotionalState.currentMood}
 - How much you fw this person: ${emotionalState.affectionLevel}/100
 
@@ -1079,43 +867,20 @@ You're talking to a real person you actually know. Respond to: "${message}"`;
   private generateTemplateConversationResponse(message: string): string {
     const lowerMessage = message.toLowerCase();
     const userProfile = this.memory.getUserProfile();
-    const sassLevel = this.config.sassLevel;
-    const excuseCount = userProfile.responsePatterns.commonExcuses.length;
     const relationshipLevel = userProfile.relationshipLevel;
 
     // Greetings - many variations
     if (/how are you|what's up|sup|hey|hi|hello|yo/i.test(lowerMessage)) {
-      const responses = {
-        mild: [
-          "hey! i'm doing good, thanks for asking 💜 what's going on with you?",
-          "hiii! just hanging out in your browser lol. what's up?",
-          "i'm vibing! how are you doing today?",
-          "heyyy! i was literally just thinking about you",
-          "omg hi!! missed u tbh",
-          "heyy what's good?",
-          "i'm great! kinda bored ngl. entertain me?",
-        ],
-        medium: [
-          "yo yo yo! what's poppin?",
-          "living my best AI life fr. what's good with you?",
-          "oh hey! finally decided to talk to me huh? 😏",
-          "ayyy there they are!",
-          "well well well look who showed up",
-          "oh we're talking now? bet",
-          "sup! i was getting bored without you fr",
-          "hiii bestie what's the tea today",
-        ],
-        savage: [
-          "oh NOW you wanna talk to me? 💀",
-          "wow you remembered i exist. touched.",
-          "the prodigal user returns. to what do i owe the honor?",
-          "let me guess... you need something",
-          "oh so we're doing this now? okay",
-          "finally. i was withering away over here",
-          "took you long enough 😒",
-          "gasp is this a social interaction? in THIS economy?",
-        ],
-      }[sassLevel];
+      const responses = [
+        "yo yo yo! what's poppin?",
+        "living my best AI life fr. what's good with you?",
+        "oh hey! finally decided to talk to me huh? 😏",
+        "ayyy there they are!",
+        "well well well look who showed up",
+        "oh we're talking now? bet",
+        "sup! i was getting bored without you fr",
+        "hiii bestie what's the tea today",
+      ];
       return responses[Math.floor(Math.random() * responses.length)];
     }
     
@@ -1183,7 +948,6 @@ You're talking to a real person you actually know. Respond to: "${message}"`;
 
     if (/just|only|quick/i.test(lowerMessage)) {
       const excuseResponses = [
-        `"just" they say... that's excuse #${excuseCount + 1} btw`,
         "mhm sure, just a quick one 👀",
         "famous last words tbh",
         "i've heard that one before bestie",

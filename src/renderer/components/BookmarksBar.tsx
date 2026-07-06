@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo, useCallback } from 'react';
+import React, { useState, useEffect, memo, useCallback, useRef } from 'react';
 import { Star, Folder, ChevronDown, ChevronRight, Globe } from 'lucide-react';
 
 interface Bookmark {
@@ -24,18 +24,39 @@ const BookmarksBar: React.FC<BookmarksBarProps> = ({ onNavigate, isCollapsed = f
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [folders, setFolders] = useState<BookmarkFolder[]>([]);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
+  const folderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadBookmarks();
   }, []);
 
+  // Close folder dropdown when clicking outside
+  useEffect(() => {
+    if (!openFolder) return;
+    
+    const handleClickOutside = (e: MouseEvent) => {
+      if (folderRef.current && !folderRef.current.contains(e.target as Node)) {
+        setOpenFolder(null);
+      }
+    };
+    
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [openFolder]);
+
   const loadBookmarks = async () => {
-    const [bookmarksData, foldersData] = await Promise.all([
-      window.lockin.getBookmarks(),
-      window.lockin.getBookmarkFolders(),
-    ]);
-    setBookmarks(bookmarksData);
-    setFolders(foldersData);
+    try {
+      const [bookmarksData, foldersData] = await Promise.all([
+        window.lockin?.getBookmarks?.() ?? [],
+        window.lockin?.getBookmarkFolders?.() ?? [],
+      ]);
+      setBookmarks(Array.isArray(bookmarksData) ? bookmarksData : []);
+      setFolders(Array.isArray(foldersData) ? foldersData : []);
+    } catch (error) {
+      console.error('[BookmarksBar] Failed to load bookmarks:', error);
+      setBookmarks([]);
+      setFolders([]);
+    }
   };
 
   const rootBookmarks = bookmarks.filter(b => !b.folder_id);
@@ -48,17 +69,19 @@ const BookmarksBar: React.FC<BookmarksBarProps> = ({ onNavigate, isCollapsed = f
     }
   }, []);
 
-  // When collapsed, show only a thin toggle strip
+  // Collapsed state - show thin expandable bar
   if (isCollapsed) {
     return (
-      <div className="h-4 flex items-center bg-black/10 border-b border-white/5">
+      <div className="h-6 flex items-center bg-black/10 border-b border-white/5 group hover:bg-black/20 transition-colors">
         <button
           onClick={onToggleCollapse}
-          className="h-4 px-2 flex items-center gap-1 hover:bg-white/5 transition-colors text-white/30 text-[10px]"
+          className="w-full h-full px-3 flex items-center gap-2 text-white/30 hover:text-white/50 transition-colors"
           title="Show bookmarks"
         >
-          <Star className="w-2.5 h-2.5" />
-          <ChevronDown className="w-2.5 h-2.5" />
+          <ChevronRight className="w-3 h-3 transform -rotate-90 group-hover:scale-110 transition-transform" />
+          <span className="text-[10px] uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
+            Bookmarks
+          </span>
         </button>
       </div>
     );
@@ -113,7 +136,7 @@ const BookmarksBar: React.FC<BookmarksBarProps> = ({ onNavigate, isCollapsed = f
             if (folderBookmarks.length === 0) return null;
 
             return (
-              <div key={folder.id} className="relative flex-shrink-0">
+              <div key={folder.id} className="relative flex-shrink-0" ref={openFolder === folder.id ? folderRef : undefined}>
                 <button
                   onClick={() => setOpenFolder(openFolder === folder.id ? null : folder.id)}
                   className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-white/5 transition-colors"

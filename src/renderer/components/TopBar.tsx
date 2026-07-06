@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, KeyboardEvent, memo } from 'react';
+import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -22,6 +22,7 @@ import {
   Plus,
   Check,
   LogOut,
+  Palette,
 } from 'lucide-react';
 import { SEARCH_ENGINES, getSelectedSearchEngine } from './WelcomeScreen';
 
@@ -59,6 +60,15 @@ interface TopBarProps {
   onAccountMenuToggle?: (isOpen: boolean) => void;
   onMenuToggle?: (isOpen: boolean) => void;
   onStartResearch?: (query: string) => void;
+  onOpenBoost?: () => void;
+  isBoostActive?: boolean;
+  // Cleanse feature
+  onStartCleanse?: () => void;
+  onToggleCleanse?: (showCleansed: boolean) => void;
+  isCleanseProcessing?: boolean;
+  hasCleanseDocument?: boolean;
+  showCleanseView?: boolean;
+  canCleanse?: boolean; // Whether cleanse is allowed on current page
 }
 
 const TopBar: React.FC<TopBarProps> = ({
@@ -88,6 +98,14 @@ const TopBar: React.FC<TopBarProps> = ({
   onAccountMenuToggle,
   onMenuToggle,
   onStartResearch,
+  onOpenBoost,
+  isBoostActive = false,
+  onStartCleanse,
+  onToggleCleanse,
+  isCleanseProcessing = false,
+  hasCleanseDocument = false,
+  showCleanseView = false,
+  canCleanse = true,
 }) => {
   const [inputValue, setInputValue] = useState('');
   const [isResearchMode, setIsResearchMode] = useState(false);
@@ -256,7 +274,7 @@ const TopBar: React.FC<TopBarProps> = ({
   const zoomPercentage = Math.round(zoomLevel * 100);
 
   return (
-    <div className="h-[52px] flex items-center gap-2 px-3 glass-heavy border-b border-white/5">
+    <div className="h-[52px] flex items-center gap-2 px-3 glass-heavy border-b border-white/5 drag-region">
       {/* Navigation buttons */}
       <div className="flex items-center gap-0.5 no-drag">
         <button
@@ -364,6 +382,71 @@ const TopBar: React.FC<TopBarProps> = ({
             <Star className="w-4 h-4 text-white/60" />
           )}
         </button>
+
+        {/* Boost - Website Customization */}
+        {onOpenBoost && (
+          <button
+            onClick={onOpenBoost}
+            className={`p-2 rounded-lg transition-colors ${
+              isBoostActive 
+                ? 'bg-indigo-500/20 text-indigo-400' 
+                : 'hover:bg-white/5 text-white/60'
+            }`}
+            title="Boost - Customize colors & fonts"
+          >
+            <Palette className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Cleanse - AI Page Extraction */}
+        {(onStartCleanse || hasCleanseDocument) && canCleanse && (
+          <>
+            {/* Show toggle when document exists AND on a cleanseable page */}
+            {hasCleanseDocument && onToggleCleanse ? (
+              <div className="cleanse-toggle no-drag">
+                <button
+                  onClick={() => onToggleCleanse(false)}
+                  className={`cleanse-toggle-btn ${!showCleanseView ? 'active' : ''}`}
+                >
+                  Original
+                </button>
+                <button
+                  onClick={() => onToggleCleanse(true)}
+                  className={`cleanse-toggle-btn ${showCleanseView ? 'active' : ''}`}
+                >
+                  <Sparkles className="w-3 h-3 inline mr-1" />
+                  Cleansed
+                </button>
+              </div>
+            ) : (
+              /* Show button when no document yet */
+              <button
+                onClick={onStartCleanse}
+                disabled={isCleanseProcessing || !canCleanse}
+                className={`p-2 rounded-lg transition-colors relative no-drag ${
+                  isCleanseProcessing
+                    ? 'bg-purple-500/20 text-purple-400' 
+                    : !canCleanse
+                    ? 'text-white/20 cursor-not-allowed'
+                    : 'hover:bg-white/5 text-white/60'
+                }`}
+                title={
+                  !canCleanse 
+                    ? 'Cannot cleanse search pages' 
+                    : isCleanseProcessing 
+                    ? 'Cleansing page...' 
+                    : 'Cleanse - Extract clean content'
+                }
+              >
+                {isCleanseProcessing ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+              </button>
+            )}
+          </>
+        )}
 
         {/* Downloads */}
         <button
@@ -676,4 +759,4 @@ const TopBar: React.FC<TopBarProps> = ({
   );
 };
 
-export default memo(TopBar);
+export default TopBar;
